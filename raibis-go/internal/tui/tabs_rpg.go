@@ -219,6 +219,9 @@ func (a *App) renderCharacterView(w, h int) string {
 		}
 	}
 	modeBar := strings.Join(modePills, " ")
+	if a.charSubMode == 2 {
+		modeBar = st.Pill("WARDROBE", st.ColGold, lipgloss.Color("#120824")) + "  " + st.StyleMuted.Render("LIVE LOADOUT  /  PIXEL PREVIEW")
+	}
 
 	rightW := maxIntVal(46, w-39)
 	var rightBody string
@@ -411,7 +414,7 @@ var wardrobeSlots = []struct {
 }{
 	{"headgear", "Headgear"},
 	{"outfit", "Armor / Coat"},
-	{"tool", "Primary Deck / Staff"},
+	{"tool", "Tool / Deck"},
 	{"companion", "Companion Drone"},
 	{"aura", "Aura Field"},
 	{"theme", "Arcade Theme"},
@@ -433,26 +436,53 @@ func (a *App) renderWardrobeSwitcher(width int) string {
 	}
 
 	var lines []string
-	lines = append(lines, st.StyleMuted.Render("Use [j/k] to select slot and [h/l] or [Enter] to equip unlocked gear onto your Pixel Avatar!"))
-	lines = append(lines, "")
+	lines = append(lines, st.StyleAccent.Copy().Bold(true).Render("  ◇  EQUIPMENT LOADOUT"),
+		st.StyleDim.Render("  ─────────────────────────────────────"))
+	var selected []domain.CatalogItem
+	selectedIndex := 0
 	for i, sl := range wardrobeSlots {
 		cur := "  "
+		labelStyle := st.StyleMuted
 		if i == a.wardrobeSlotIdx {
-			cur = st.StyleGold.Render("▶ ")
+			cur = st.StyleGold.Render("▸ ")
+			labelStyle = st.StyleGold
 		}
-		var chips []string
+		var choices []domain.CatalogItem
+		currentIndex := 0
+		found := false
 		for _, cat := range domain.SanctuaryCatalog() {
 			if cat.Category == sl.Slot && (cat.CostTokens == 0 || owned[cat.Key]) {
 				if cat.SlotValue == equippedFor[sl.Slot] {
-					chips = append(chips, st.Pill("● "+cat.Name, st.ColSuccess, lipgloss.Color("#071a0e")))
-				} else {
-					chips = append(chips, st.Pill(cat.Name, st.ColCard, st.ColMuted))
+					currentIndex = len(choices)
+					found = true
 				}
+				choices = append(choices, cat)
 			}
 		}
-		lines = append(lines, fmt.Sprintf("%s%-20s : %s", cur, sl.Label, strings.Join(chips, " ")))
+		name := "Not equipped"
+		if found {
+			name = choices[currentIndex].Name
+		}
+		if i == a.wardrobeSlotIdx {
+			selected, selectedIndex = choices, currentIndex
+		}
+		nameWidth := maxIntVal(10, width-27)
+		lines = append(lines, fmt.Sprintf("%s%-15s %s", cur, labelStyle.Render(sl.Label), st.StyleBold.Render(st.Truncate(name, nameWidth))))
 	}
-	lines = append(lines, "", st.StyleDim.Render("Unlock rare gear & companions in Tab 7 (Sanctuary Shop) or Gold Sprint Relic Rolls!"))
+	lines = append(lines, "", st.StyleAccent.Copy().Bold(true).Render("  ◇  SELECTED ITEM"), st.StyleDim.Render("  ─────────────────────────────────────"))
+	if len(selected) > 0 {
+		item := selected[selectedIndex]
+		lines = append(lines, "  "+st.StyleGold.Render("◀  "+item.Name+"  ▶"),
+			"  "+st.StyleMuted.Render(fmt.Sprintf("%d / %d unlocked", selectedIndex+1, len(selected))),
+			"  "+st.StyleDim.Render(wordWrap(item.Description, maxIntVal(12, width-8))))
+		if len(selected) > 1 {
+			next := selected[(selectedIndex+1)%len(selected)]
+			lines = append(lines, "  "+st.StyleDim.Render("Next: "+st.Truncate(next.Name, maxIntVal(10, width-12))))
+		}
+	} else {
+		lines = append(lines, st.StyleDim.Render("  No unlocked items for this slot."))
+	}
+	lines = append(lines, "", st.StyleMuted.Render("  j/k select  ·  h/l change  ·  7 shop"))
 	return strings.Join(lines, "\n")
 }
 
@@ -537,7 +567,10 @@ func (a *App) renderSanctuaryView(w, h int) string {
 		}
 	}
 
-	rightW := maxIntVal(44, w-60)
+	rightW := maxIntVal(40, w-73)
+	if w < 116 {
+		rightW = maxIntVal(28, w)
+	}
 	owned := make(map[string]bool)
 	var trophies []*domain.RPGInventoryItem
 	for _, it := range inv {
@@ -555,6 +588,7 @@ func (a *App) renderSanctuaryView(w, h int) string {
 	}
 	var panel []string
 	panel = append(panel, strings.Join(subPills, " "))
+	panel = append(panel, st.StyleMuted.Render("Collect upgrades and make the Citadel your own."))
 	panel = append(panel, "")
 
 	switch a.sancSubTab {
@@ -632,10 +666,13 @@ func (a *App) renderSanctuaryView(w, h int) string {
 
 	rightPanel := st.TitledPanel("💎 SOVEREIGN QUARTERMASTER", fmt.Sprintf("◈ %d TOKENS", tokens), strings.Join(panel, "\n"), rightW, true, false)
 	keys := st.KeyBar("h/l", "Sub-Tab", "j/k", "Select", "b/Enter", "Buy / Equip / Redeem", "n", "Add Real-Life Reward")
-	if w >= 106 {
+	if w >= 116 {
 		return lipgloss.JoinHorizontal(lipgloss.Top, citadelCard, " ", rightPanel) + "\n" + keys
 	}
-	return citadelCard + "\n" + rightPanel + "\n" + keys
+	if a.sancShowShop {
+		return rightPanel + "\n" + st.KeyBar("v", "View Citadel", "h/l", "Section", "j/k", "Select", "Enter", "Buy / Equip")
+	}
+	return citadelCard + "\n" + st.KeyBar("v", "Open Shop & Rewards", "7", "Citadel")
 }
 
 func (a *App) shopItems(themesOnly bool) []domain.CatalogItem {

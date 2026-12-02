@@ -82,7 +82,7 @@ func RenderDeckHeroPanel(hud *domain.CharacterHUD, animTick int, width int) stri
 	return st.TitledPanel("🧑‍🚀 CREW CAPTAIN", fmt.Sprintf("Lv.%d", ch.Level), strings.Join(lines, "\n"), width, false, flowOverdrive)
 }
 
-// RenderSanctuaryCard renders the 54x26 half-block cutaway Citadel deck + installed module legend.
+// RenderSanctuaryCard frames the three-room Citadel and its installed modules.
 func RenderSanctuaryCard(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInventoryItem, ch *domain.RPGCharacterState, animTick int) string {
 	archTier := 1
 	citadelName := "The Sovereign Citadel"
@@ -115,33 +115,20 @@ func RenderSanctuaryCard(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInvent
 		}
 	}
 
-	chip := func(key, label string) string {
-		if owned[key] {
-			return st.Pill(label, st.ColSuccess, lipgloss.Color("#071a0e"))
+	installed := 0
+	for key := range owned {
+		if strings.HasPrefix(key, "mod_") {
+			installed++
 		}
-		return st.Pill(label, st.ColCard, st.ColDim)
 	}
-
-	row1 := strings.Join([]string{
-		chip("mod_espresso", "☕ Espresso"),
-		chip("mod_gpu_rack", "▤ GPUx8"),
-		chip("mod_woody_wall", "🧗 Woody 40°"),
-		chip("mod_library", "📚 Zettel"),
-	}, " ")
-	row2 := strings.Join([]string{
-		chip("mod_recovery_pod", "✚ Stasis+2HP"),
-		chip("mod_zen_bonsai", "🌲 Hinoki"),
-		chip("mod_quantum_core", "⚛ Core"),
-		st.Pill(fmt.Sprintf("🏆 %d Trophies", trophies), st.ColCard, st.ColGold),
-	}, " ")
-
-	body := cutaway + "\n" + row1 + "\n" + row2
+	body := strings.Join([]string{
+		st.StyleMuted.Render("  WORKSHOP                 OBSERVATION DECK          RETREAT"),
+		cutaway,
+		st.StyleAccent.Render(fmt.Sprintf("  %d MODULES INSTALLED", installed)) + st.StyleMuted.Render("   ·   ") + st.StyleGold.Render(fmt.Sprintf("%d TROPHIES", trophies)),
+	}, "\n")
 	return st.TitledPanel(
-		"🏛 "+strings.ToUpper(citadelName),
+		"✦ "+strings.ToUpper(citadelName),
 		fmt.Sprintf("TIER %d · %s", archTier, archNames[archTier]),
-		body,
-		58,
-		true,
-		archTier >= 5,
+		body, 72, true, archTier >= 5,
 	)
 }

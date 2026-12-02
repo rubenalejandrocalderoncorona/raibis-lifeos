@@ -127,6 +127,7 @@ type App struct {
 	wardrobeSlotIdx int
 	profileIdx      int
 	sancSubTab      int
+	sancShowShop    bool
 	shopIdx         int
 	rewardIdx       int
 	themeIdx        int

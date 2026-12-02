@@ -1,246 +1,124 @@
 package pixel
 
-import (
-	"github.com/raibis/raibis-go/internal/domain"
-)
+import "github.com/raibis/raibis-go/internal/domain"
 
-// RenderCitadelCutaway draws a 54x26 pixel (54 cols x 13 rows) Rebels-in-the-Sky style
-// cutaway spaceship/headquarters deck with live animated modules & your mini character!
+// RenderCitadelCutaway paints three distinct rooms on a true-colour half-block canvas.
+// Equipment is drawn in fixed, separate locations so purchases remain recognizable.
 func RenderCitadelCutaway(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInventoryItem, ch *domain.RPGCharacterState, tick int) string {
-	cv := New(54, 26)
-	archTier := 1
+	cv := New(68, 32)
+	tier := 1
 	if sanc != nil && sanc.ArchitectureTier > 0 {
-		archTier = sanc.ArchitectureTier
+		tier = sanc.ArchitectureTier
 	}
-
 	owned := make(map[string]bool)
-	trophyCount := 0
-	for _, it := range inv {
-		if it.Quantity > 0 {
-			owned[it.ItemKey] = true
-			if it.Category == "trophy" {
-				trophyCount++
-			}
+	trophies := 0
+	for _, item := range inv {
+		if item == nil || item.Quantity <= 0 {
+			continue
+		}
+		owned[item.ItemKey] = true
+		if item.Category == "trophy" {
+			trophies++
 		}
 	}
 
-	// 1. Exterior Cosmic Starfield (visible through panoramic bridge windows!)
-	cv.FillStarfieldBackdrop(0, tick)
-
-	// 2. Interior Hull Walls & Deck Floor (expands & upgrades materials across Tiers 1..5)
-	wallCol := "#1b2436"
-	trimCol := "#33415c"
-	floorMain := "#141a29"
-	floorTile := "#1e273d"
-	if archTier >= 3 {
-		wallCol = "#1e2942"
-		trimCol = "#3b5dc9"
+	// The building silhouette encloses three differently coloured rooms.
+	cv.FillRect(0, 0, 68, 32, "#080d1b")
+	cv.FillRect(1, 1, 66, 29, "#334d68")
+	cv.FillRect(2, 2, 64, 26, "#111b30")
+	cv.FillRect(3, 3, 18, 22, "#263545")  // workshop
+	cv.FillRect(23, 3, 22, 22, "#14283c") // bridge
+	cv.FillRect(47, 3, 18, 22, "#253646") // sanctuary
+	trim := "#78bfd0"
+	if tier >= 3 {
+		trim = "#aa9be3"
 	}
-	if archTier >= 5 {
-		trimCol = "#e6a817" // Ascendant Sovereign Gold hull trim!
+	if tier >= 5 {
+		trim = "#f7c969"
+	}
+	cv.FillRect(2, 2, 64, 1, trim)
+	cv.FillRect(2, 26, 64, 1, trim)
+	cv.FillRect(21, 3, 2, 23, "#526b80")
+	cv.FillRect(45, 3, 2, 23, "#526b80")
+	cv.FillRect(3, 27, 62, 2, "#152638")
+	for x := 4; x < 64; x += 8 {
+		cv.FillRect(x, 28, 5, 1, "#385268")
 	}
 
-	// Outer hull shell
-	cv.FillRect(1, 2, 52, 22, wallCol)
-	cv.DrawRectOutline(0, 1, 54, 24, trimCol)
-
-	// Checkered deck floor (y = 18..23)
-	cv.FillRect(1, 18, 52, 6, floorMain)
-	for y := 18; y < 24; y += 2 {
-		for x := 2; x < 52; x += 4 {
-			cv.FillRect(x+(y%4), y, 2, 1, floorTile)
+	// Oversized central viewport, with a planet and fixed stars. The reflection
+	// and frame provide depth while keeping the foreground readable.
+	cv.FillRect(25, 4, 18, 11, "#070f26")
+	cv.DrawRectOutline(24, 3, 20, 13, "#74b8d4")
+	for _, star := range [][2]int{{26, 5}, {30, 7}, {34, 5}, {28, 11}, {40, 5}, {41, 12}, {32, 13}} {
+		col := "#8ecde4"
+		if (tick+star[0])%8 == 0 {
+			col = "#fff1d0"
 		}
+		cv.Set(star[0], star[1], col)
 	}
+	cv.DrawSprite(34, 7, []string{
+		"...LLL...", "..LMMMM..", ".LMMMHMM.", "RRRMMMRRR", ".LMMMMML.", "..LLLLL..",
+	}, map[rune]string{'L': "#a389df", 'M': "#635ea9", 'H': "#f1c6b2", 'R': "#f5cb88"})
+	cv.FillRect(25, 14, 18, 1, "#2a718e")
 
-	// Panoramic Starfield Viewport Window(s) in back wall!
-	winX, winW := 18, 18
-	if archTier == 1 {
-		winX, winW = 22, 10 // Small basement/bunker skylight
-	} else if archTier >= 4 {
-		winX, winW = 10, 34 // Massive Orbital Bridge panoramic glass!
-	}
-	// Cut window back to live starfield + glass frame
-	for y := 4; y < 12; y++ {
-		for x := winX; x < winX+winW; x++ {
-			bg := "#060a17"
-			if (x*7+y*13+tick)%19 == 0 {
-				bg = "#fff1e8"
-			} else if (x*3+y*5)%17 == 0 {
-				bg = "#29adff"
-			}
-			cv.Set(x, y, bg)
-		}
-	}
-	cv.DrawRectOutline(winX-1, 3, winW+2, 10, trimCol)
-	// Distant ringed planet in orbital viewport at Tier 3+
-	if archTier >= 3 {
-		px, py := winX+winW-7, 6
-		cv.FillRect(px, py, 3, 3, "#ff77a8")
-		cv.FillRect(px-1, py+1, 5, 1, "#ffec27")
-	}
-
-	// 3. Always-Present Core Command Desk (left-center, x=14..22, y=13..18)
-	scrCol := "#00e436"
-	if (tick/3)%2 == 1 {
-		scrCol = "#29adff"
-	}
-	cv.DrawSprite(14, 13, []string{
-		".BBBB.BBBB.",
-		".BSSB.BSSB.",
-		".BBBB.BBBB.",
-		"DDDDDDDDDDD",
-		"DD.......DD",
-		"DD.......DD",
-	}, map[rune]string{'B': "#22252e", 'S': scrCol, 'D': "#5c3c24"})
-
-	// 4. Precision Espresso Station (on side counter, x=9..12, y=14..18)
-	if owned["mod_espresso"] {
-		steamY := 12 - (tick % 2)
-		cv.Set(10, steamY, "#fff1e8")
-		cv.DrawSprite(9, 14, []string{
-			"RRRR",
-			"RSSR",
-			"DDDD",
-			"D..D",
-		}, map[rune]string{'R': "#d91e49", 'S': "#c2c3c7", 'D': "#4a3020"})
-	}
-
-	// 5. Systems DAG Glassboard (wall-mounted left, x=4..11, y=5..10)
+	// Left workshop: workbench and panels are present even for a new player.
+	cv.FillRect(5, 5, 13, 8, "#152638")
+	cv.DrawRectOutline(5, 5, 13, 8, "#638295")
+	cv.DrawSprite(7, 7, []string{"AA..A..AA", ".A.A.A.A.", ".AAAAAAA.", "...A.A..."}, map[rune]string{'A': "#54b9c6"})
+	cv.FillRect(4, 21, 16, 2, "#c08759")
+	cv.FillRect(5, 23, 2, 3, "#72523f")
+	cv.FillRect(17, 23, 2, 3, "#72523f")
+	cv.DrawSprite(9, 16, []string{".OOOOOO.", ".OCCCCO.", ".OCWCCO.", ".OOOOOO.", "...TT..."}, map[rune]string{'O': "#111823", 'C': "#3e8fa6", 'W': "#a3f4ed", 'T': "#8ca1ad"})
 	if owned["mod_whiteboard"] {
-		cv.FillRect(4, 5, 8, 5, "#112b40")
-		cv.DrawRectOutline(4, 5, 8, 5, "#29adff")
-		cv.Set(6, 7, "#ffec27")
-		cv.Set(8, 6, "#00e436")
-		cv.Set(9, 8, "#ff77a8")
+		cv.DrawSprite(7, 6, []string{"W..W..W..W", ".WW.WW.WW.", "..W..W...."}, map[rune]string{'W': "#e6d590"})
 	}
-
-	// 6. 8x GPU Server Cluster Rack (left bay, x=3..7, y=11..18)
+	if owned["mod_espresso"] {
+		cv.DrawSprite(4, 17, []string{".RRR.", "RWRWR", "RGGGR", "RRRRR"}, map[rune]string{'R': "#e86b61", 'W': "#ffe5c4", 'G': "#40596c"})
+		cv.Set(6, 15, "#ebf9fa")
+	}
 	if owned["mod_gpu_rack"] {
-		l1, l2 := "#00e436", "#29adff"
-		if tick%2 == 1 {
-			l1, l2 = "#29adff", "#ffec27"
-		}
-		cv.DrawSprite(3, 11, []string{
-			"RRRRR",
-			"R121R",
-			"RRRRR",
-			"R212R",
-			"RRRRR",
-			"R112R",
-			"RRRRR",
-		}, map[rune]string{'R': "#22252e", '1': l1, '2': l2})
+		cv.DrawSprite(16, 14, []string{"OOOO", "OCCO", "OOOO", "OGGO", "OOOO", "OCCO", "OOOO"}, map[rune]string{'O': "#101a2b", 'C': "#70e9e0", 'G': "#8adc81"})
+	}
+	if owned["mod_sec_vault"] {
+		cv.DrawSprite(4, 8, []string{"GGGG", "GCCG", "GCGG", "GGGG"}, map[rune]string{'G': "#ecbd65", 'C': "#394f66"})
 	}
 
-	// 7. Second-Brain Zettelkasten Bookshelf (x=26..31, y=12..18)
-	if owned["mod_library"] {
-		cv.DrawSprite(26, 12, []string{
-			"WWWWWW",
-			"WRGBYW",
-			"WWWWWW",
-			"WCYRMW",
-			"WWWWWW",
-			"WGBRCW",
-		}, map[rune]string{
-			'W': "#6e472b", 'R': "#ff004d", 'G': "#00e436",
-			'B': "#29adff", 'Y': "#ffec27", 'C': "#ff77a8", 'M': "#a864ff",
-		})
+	// Central bridge: console, holographic optional modules and operator.
+	cv.DrawSprite(26, 18, []string{".OOOOOOOOOOOOOO.", ".OCCCC..CCCCCCO.", ".OCCWC..CWWCCCO.", ".OOOOOOOOOOOOOO.", "DDDDDDDDDDDDDDDD", "DD............DD"}, map[rune]string{'O': "#111a2a", 'C': "#36a5bb", 'W': "#c4f8ed", 'D': "#8196a1"})
+	if owned["mod_telemetry"] {
+		cv.DrawSprite(25, 9, []string{".CCC.", "CGGGC", "CGCGC", ".CCC."}, map[rune]string{'C': "#75f6ec", 'G': "#3c9b9b"})
 	}
-
-	// 8. 40° Home Bouldering Woody Wall / Hangboard (right wing, x=44..51, y=6..18)
-	if owned["mod_woody_wall"] {
-		cv.DrawSprite(44, 7, []string{
-			"WWWWWWW",
-			"WP..YWW",
-			"WW.C.WW",
-			"WG..PWW",
-			"WW.Y.WW",
-			"WC..GWW",
-			"WWWWWWW",
-			"MMMMMMM",
-		}, map[rune]string{
-			'W': "#8a5a36", 'P': "#ff77a8", 'Y': "#ffec27",
-			'C': "#29adff", 'G': "#00e436", 'M': "#1d2b53",
-		})
-	} else if owned["mod_hangboard"] {
-		cv.FillRect(45, 9, 5, 2, "#c68642")
-	}
-
-	// 9. Biometric Stasis Recovery Pod (right lab, x=38..42, y=11..18)
-	if owned["mod_recovery_pod"] {
-		podGlow := "#29adff"
-		if (tick/2)%2 == 0 {
-			podGlow = "#7df9ff"
-		}
-		cv.DrawSprite(38, 11, []string{
-			".TTT.",
-			"TGGGT",
-			"TGGGT",
-			"TGGGT",
-			"TGGGT",
-			"TTTTT",
-			"TTTTT",
-		}, map[rune]string{'T': "#8f9bb0", 'G': podGlow})
-	}
-
-	// 10. Hydroponic Hinoki Bonsai (x=33..36, y=14..18)
-	if owned["mod_zen_bonsai"] {
-		cv.DrawSprite(33, 14, []string{
-			".GGG.",
-			"GGGGG",
-			"..B..",
-			".PPP.",
-		}, map[rune]string{'G': "#00e436", 'B': "#7a4828", 'P': "#b85c00"})
-	}
-
-	// 11. Autonomous Agentic Quantum Core (center ceiling/pedestal, x=25..29, y=5..10)
 	if owned["mod_quantum_core"] {
-		qCol := "#c47aff"
-		if tick%2 == 0 {
-			qCol = "#ffec27"
-		}
-		cv.DrawSprite(25, 5, []string{
-			"..Q..",
-			".QQQ.",
-			"QQWQQ",
-			".QQQ.",
-			"..Q..",
-		}, map[rune]string{'Q': qCol, 'W': "#fff1e8"})
+		cv.DrawSprite(37, 9, []string{"..W..", ".WGW.", "WGCGW", ".WGW.", "..W.."}, map[rune]string{'W': "#ffe4a1", 'G': "#c68bef", 'C': "#ffffff"})
 	}
-
-	// 12. Sovereign Trophy Pedestals along foreground gallery (y=20..23)
-	displayTrophies := trophyCount
-	if displayTrophies > 5 {
-		displayTrophies = 5
-	}
-	for i := 0; i < displayTrophies; i++ {
-		tx := 6 + i*5
-		cv.DrawSprite(tx, 20, []string{
-			"GGG",
-			".G.",
-			"PPP",
-		}, map[rune]string{'G': "#ffec27", 'P': "#4a5163"})
-	}
-
-	// 13. Draw the Player's Customized Mini Character standing on the Citadel Deck!
 	if ch != nil {
 		av := ch.ParseAvatar()
-		skin := SkinPalettes[clampIdx(av.SkinTone, len(SkinPalettes))].Main
-		hair := HairPalettes[clampIdx(av.HairColor, len(HairPalettes))].Main
-		prim := DyePalettes[clampIdx(av.PrimaryDye, len(DyePalettes))].Main
-		eye := EyeColors[clampIdx(av.EyeColor, len(EyeColors))].Hex
-		py := 15
-		if (tick/4)%2 == 1 {
-			py = 14
-		}
-		cv.DrawSprite(21, py, []string{
-			".HHHH.",
-			".SEES.",
-			".SSSS.",
-			"PPPPPP",
-			"PPPPPP",
-			".BB.BB",
-		}, map[rune]string{'H': hair, 'S': skin, 'E': eye, 'P': prim, 'B': "#101217"})
+		pal := map[rune]string{'H': HairPalettes[clampIdx(av.HairColor, len(HairPalettes))].Main, 'S': SkinPalettes[clampIdx(av.SkinTone, len(SkinPalettes))].Main, 'E': EyeColors[clampIdx(av.EyeColor, len(EyeColors))].Hex, 'P': DyePalettes[clampIdx(av.PrimaryDye, len(DyePalettes))].Main, 'O': "#0a1220", 'L': "#b8d8dd"}
+		cv.DrawSprite(31, 17, []string{".OHHHO.", ".HSSSH.", ".OSESO.", "..SSS..", ".OPPPO.", "OPPLPPO", ".OPPPO.", ".OO.OO."}, pal)
 	}
 
+	// Right room: rest area and an illuminated alcove for purchased objects.
+	cv.FillRect(49, 5, 14, 9, "#193b41")
+	cv.DrawRectOutline(49, 5, 14, 9, "#82c6a9")
+	cv.DrawSprite(51, 7, []string{"...G......", "..GGG.....", ".GGGGG..G.", "...T...GGG", "...T....T.", "WWWWWWWWWW"}, map[rune]string{'G': "#60be94", 'T': "#bc936b", 'W': "#72a797"})
+	cv.DrawSprite(50, 19, []string{".OOOOOOOOOO.", "OBBBBBBBBBBO", "OBWWWWWWWBBO", "OOOOOOOOOOOO", "..O......O.."}, map[rune]string{'O': "#334c5b", 'B': "#79a5a6", 'W': "#d6d1b5"})
+	if owned["mod_library"] {
+		cv.DrawSprite(47, 15, []string{"OOOOO", "ORBYO", "OOOOO", "OGPRO", "OOOOO", "OBGYO"}, map[rune]string{'O': "#805d46", 'R': "#e79580", 'B': "#88cde0", 'Y': "#f0ce79", 'G': "#88c88e", 'P': "#bda0dc"})
+	}
+	if owned["mod_recovery_pod"] {
+		cv.DrawSprite(58, 14, []string{".OOOO.", "OCWWCO", "OCWWCO", "OCWWCO", "OCCCCO", ".OOOO."}, map[rune]string{'O': "#b0c4cb", 'C': "#4cb7c0", 'W': "#b6fcf4"})
+	}
+	if owned["mod_zen_bonsai"] {
+		cv.DrawSprite(54, 15, []string{".GGG.", "GGGGG", "..T..", ".PPP."}, map[rune]string{'G': "#96db8a", 'T': "#b3855f", 'P': "#cf9d74"})
+	}
+	if owned["mod_hangboard"] || owned["mod_woody_wall"] {
+		cv.DrawSprite(59, 7, []string{"YYYY", "YGGY", "YCYY", "YGY Y"}, map[rune]string{'Y': "#d4a976", 'G': "#ef7d84", 'C': "#7ed5e2"})
+	}
+	if owned["mod_trophy_hall"] {
+		cv.FillRect(48, 3, 16, 1, "#f2d07b")
+	}
+	for i := 0; i < trophies && i < 5; i++ {
+		cv.DrawSprite(25+i*4, 27, []string{"GGG", ".G."}, map[rune]string{'G': "#ffe08a"})
+	}
 	return cv.Render()
 }

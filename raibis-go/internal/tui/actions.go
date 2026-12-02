@@ -577,6 +577,8 @@ func (a *App) handleTabKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case tabSanctuary:
 		switch k {
+		case "v":
+			a.sancShowShop = !a.sancShowShop
 		case "h", "left", "[":
 			a.sancSubTab = (a.sancSubTab + 3) % 4
 		case "l", "right", "]":

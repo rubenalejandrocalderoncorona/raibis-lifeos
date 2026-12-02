@@ -71,6 +71,16 @@ func TestAllEightViewsPixelArtCreatorAndCrossProcessReactivity(t *testing.T) {
 		if sv := app.View(); !strings.Contains(sv, "▀") && !strings.Contains(sv, "█") {
 			t.Fatalf("expected half-block pixel art in Sanctuary cutaway")
 		}
+		if sz.Width == 80 {
+			_, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
+			if shop := app.View(); !strings.Contains(shop, "SOVEREIGN QUARTERMASTER") || !strings.Contains(shop, "View Citadel") {
+				t.Fatal("expected narrow Sanctuary shop and return shortcut")
+			}
+			_, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
+			if scene := app.View(); !strings.Contains(scene, "OBSERVATION DECK") || !strings.Contains(scene, "Open Shop") {
+				t.Fatal("expected narrow Sanctuary scene and shop shortcut")
+			}
+		}
 	}
 
 	// Test Character Creator Studio randomization & persistence into SQLite avatar_json
