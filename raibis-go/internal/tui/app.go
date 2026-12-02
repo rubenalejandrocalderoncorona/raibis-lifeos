@@ -66,10 +66,14 @@ type App struct {
 	harness  harness.Harness
 	dbPath   string
 
-	width      int
-	height     int
-	currentTab int
-	err        error
+	width        int
+	height       int
+	currentTab   int
+	err          error
+	fullscreen   bool
+	preview      bool
+	previewGear  map[string]string
+	scrollOffset int
 
 	// Live HUD & Cached Entities
 	hud               *domain.CharacterHUD
@@ -358,8 +362,14 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if a.showHelp {
 		if km, ok := msg.(tea.KeyMsg); ok {
-			if km.String() == "?" || km.String() == "esc" || km.String() == "q" {
+			switch km.String() {
+			case "?", "esc", "q":
 				a.showHelp = false
+				a.scrollOffset = 0
+			case "pgdown", "down":
+				a.scrollOffset += maxIntVal(1, a.height-6)
+			case "pgup", "up":
+				a.scrollOffset = maxIntVal(0, a.scrollOffset-maxIntVal(1, a.height-6))
 			}
 		}
 		return a, nil
@@ -426,6 +436,31 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// 3. Global Keybindings
 	if km, ok := msg.(tea.KeyMsg); ok {
+		switch km.String() {
+		case "pgdown":
+			a.scrollOffset += maxIntVal(1, a.height-6)
+			return a, nil
+		case "pgup":
+			a.scrollOffset = maxIntVal(0, a.scrollOffset-maxIntVal(1, a.height-6))
+			return a, nil
+		case "f":
+			if a.currentTab == tabCharacter || a.currentTab == tabSanctuary {
+				a.fullscreen = !a.fullscreen
+				a.scrollOffset = 0
+				return a, nil
+			}
+		case "esc":
+			if a.fullscreen {
+				a.fullscreen = false
+				a.scrollOffset = 0
+				return a, nil
+			}
+		case "D":
+			if a.currentTab == tabCharacter || a.currentTab == tabSanctuary {
+				a.SetDesignPreview(!a.preview)
+				return a, nil
+			}
+		}
 		switch {
 		case key.Matches(km, Keys.Quit):
 			return a, tea.Quit
@@ -433,6 +468,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.copilot = a.copilot.Toggle()
 			return a, nil
 		case key.Matches(km, Keys.Help):
+			a.scrollOffset = 0
 			a.showHelp = true
 			return a, nil
 		case key.Matches(km, Keys.Capture):
@@ -443,34 +479,54 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.filterInput.Focus()
 			return a, nil
 		case key.Matches(km, Keys.TabNext):
+			a.scrollOffset = 0
+			a.fullscreen = false
 			a.currentTab = (a.currentTab + 1) % tabCount
 			return a, nil
 		case key.Matches(km, Keys.TabPrev):
+			a.scrollOffset = 0
+			a.fullscreen = false
 			a.currentTab = (a.currentTab - 1 + tabCount) % tabCount
 			return a, nil
 		case key.Matches(km, Keys.View1):
 			a.currentTab = tabDeck
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View2):
 			a.currentTab = tabQuests
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View3):
 			a.currentTab = tabSprints
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View4):
 			a.currentTab = tabCampaigns
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View5):
 			a.currentTab = tabRituals
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View6):
 			a.currentTab = tabCharacter
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View7):
 			a.currentTab = tabSanctuary
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View8):
 			a.currentTab = tabCodex
+			a.fullscreen = false
+			a.scrollOffset = 0
 			return a, nil
 		default:
 			return a.handleTabKey(km)
@@ -631,6 +687,11 @@ func (a *App) View() string {
 		content = a.renderCodexView(a.width, bodyH)
 	}
 
+	if a.fullscreen && (a.currentTab == tabCharacter || a.currentTab == tabSanctuary) {
+		content = a.renderArtFullscreen()
+		hudView, tabBar = "", ""
+	}
+
 	// Render active modal/overlay if open
 	if a.sprintClearRes != nil {
 		content = RenderSprintClearModal(a.sprintClearRes, a.width)
@@ -641,7 +702,13 @@ func (a *App) View() string {
 	}
 
 	var sections []string
-	sections = append(sections, hudView, tabBar, content)
+	if hudView != "" {
+		sections = append(sections, hudView)
+	}
+	if tabBar != "" {
+		sections = append(sections, tabBar)
+	}
+	sections = append(sections, content)
 
 	if a.filterActive {
 		sections = append(sections, st.StyleActiveBorder.Copy().Padding(0, 1).Render(st.StyleAccent.Render("Filter / ")+a.filterInput.View()))
@@ -653,8 +720,5 @@ func (a *App) View() string {
 		sections = append(sections, a.copilot.View(a.harness, a.width))
 	}
 
-	footer := st.StyleDim.Render("1-8/Tab: Views · Space/:: Quick Capture · Ctrl+H: AI Co-Pilot · /: Filter · ?: Cheat-Sheet · q: Quit")
-	sections = append(sections, footer)
-
-	return strings.Join(sections, "\n")
+	return a.fitScreen(strings.Join(sections, "\n"))
 }

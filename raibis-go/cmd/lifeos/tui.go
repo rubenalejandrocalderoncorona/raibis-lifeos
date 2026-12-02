@@ -17,6 +17,7 @@ func runTUI(args []string) {
 	fs := flag.NewFlagSet("tui", flag.ExitOnError)
 	dbFlag := fs.String("db", cmdutil.DefaultDBPath(), "SQLite database path")
 	vaultFlag := fs.String("vault", cmdutil.DefaultVaultPath(), "Vault root directory")
+	previewFlag := fs.Bool("preview", false, "Temporarily preview locked wardrobe and Sanctuary items")
 	harnessFlag := fs.String("harness", "", "AI Agent Harness (default: hermes; supports claude, codex, gemini, opencode, custom)")
 	fs.Parse(args) //nolint:errcheck — ExitOnError handles it
 
@@ -29,8 +30,10 @@ func runTUI(args []string) {
 
 	vlt, _ := vault.New(*vaultFlag)
 
+	app := tui.NewGame(store, vlt, *dbFlag, *harnessFlag)
+	app.SetDesignPreview(*previewFlag)
 	p := tea.NewProgram(
-		tui.NewGame(store, vlt, *dbFlag, *harnessFlag),
+		app,
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)

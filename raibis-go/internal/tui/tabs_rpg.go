@@ -174,7 +174,7 @@ func (a *App) renderCharacterView(w, h int) string {
 	if a.hud == nil || a.hud.Character == nil {
 		return st.StyleDim.Render("Loading Character Studio...")
 	}
-	ch := a.hud.Character
+	ch := a.previewCharacter(a.hud.Character)
 	flowOverdrive := false
 	for _, b := range a.hud.ActiveBuffs {
 		if b.Name == "FLOW OVERDRIVE" {
@@ -428,7 +428,7 @@ func (a *App) renderWardrobeSwitcher(width int) string {
 			owned[it.ItemKey] = true
 		}
 	}
-	ch := a.hud.Character
+	ch := a.previewCharacter(a.hud.Character)
 	equippedFor := map[string]string{
 		"headgear": ch.EquippedHeadgear, "outfit": ch.EquippedOutfit,
 		"tool": ch.EquippedTool, "companion": ch.EquippedCompanion,
@@ -451,7 +451,7 @@ func (a *App) renderWardrobeSwitcher(width int) string {
 		currentIndex := 0
 		found := false
 		for _, cat := range domain.SanctuaryCatalog() {
-			if cat.Category == sl.Slot && (cat.CostTokens == 0 || owned[cat.Key]) {
+			if cat.Category == sl.Slot && (a.preview || cat.CostTokens == 0 || owned[cat.Key]) {
 				if cat.SlotValue == equippedFor[sl.Slot] {
 					currentIndex = len(choices)
 					found = true
@@ -472,8 +472,11 @@ func (a *App) renderWardrobeSwitcher(width int) string {
 	lines = append(lines, "", st.StyleAccent.Copy().Bold(true).Render("  ◇  SELECTED ITEM"), st.StyleDim.Render("  ─────────────────────────────────────"))
 	if len(selected) > 0 {
 		item := selected[selectedIndex]
+		if a.preview && item.CostTokens > 0 && !owned[item.Key] {
+			lines = append(lines, "  "+st.StyleGold.Render("PREVIEW · LOCKED"))
+		}
 		lines = append(lines, "  "+st.StyleGold.Render("◀  "+item.Name+"  ▶"),
-			"  "+st.StyleMuted.Render(fmt.Sprintf("%d / %d unlocked", selectedIndex+1, len(selected))),
+			"  "+st.StyleMuted.Render(fmt.Sprintf("%d / %d available", selectedIndex+1, len(selected))),
 			"  "+st.StyleDim.Render(wordWrap(item.Description, maxIntVal(12, width-8))))
 		if len(selected) > 1 {
 			next := selected[(selectedIndex+1)%len(selected)]
@@ -555,7 +558,9 @@ func (a *App) renderSanctuaryView(w, h int) string {
 		ch = a.hud.Character
 	}
 
-	citadelCard := RenderSanctuaryCard(sanc, inv, ch, a.animTick)
+	ch = a.previewCharacter(ch)
+	sceneSanc, sceneInv := a.previewSanctuary(sanc, inv)
+	citadelCard := RenderSanctuaryCard(sceneSanc, sceneInv, ch, a.animTick)
 
 	subNames := []string{"Token Shop", "Trophy Hall", "Real Rewards", "Themes"}
 	var subPills []string

@@ -603,6 +603,10 @@ func (a *App) handleTabKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.themeIdx = maxIntVal(0, a.themeIdx-1)
 			}
 		case "b", "enter":
+			if a.preview {
+				a.showToast("Preview mode: purchases are disabled. Press D to exit.")
+				return a, nil
+			}
 			switch a.sancSubTab {
 			case 0:
 				items := a.shopItems(false)
@@ -783,14 +787,14 @@ func (a *App) cycleWardrobeItem(dir int) tea.Cmd {
 	}
 	var choices []domain.CatalogItem
 	for _, cat := range domain.SanctuaryCatalog() {
-		if cat.Category == sl && (cat.CostTokens == 0 || owned[cat.Key]) {
+		if cat.Category == sl && (a.preview || cat.CostTokens == 0 || owned[cat.Key]) {
 			choices = append(choices, cat)
 		}
 	}
 	if len(choices) == 0 || a.hud == nil {
 		return nil
 	}
-	ch := a.hud.Character
+	ch := a.previewCharacter(a.hud.Character)
 	curVal := map[string]string{
 		"headgear": ch.EquippedHeadgear, "outfit": ch.EquippedOutfit,
 		"tool": ch.EquippedTool, "companion": ch.EquippedCompanion,
@@ -804,6 +808,14 @@ func (a *App) cycleWardrobeItem(dir int) tea.Cmd {
 		}
 	}
 	next := choices[(curIdx+dir+len(choices))%len(choices)]
+	if a.preview {
+		if a.previewGear == nil {
+			a.previewGear = make(map[string]string)
+		}
+		a.previewGear[sl] = next.SlotValue
+		a.showToast("Previewing " + next.Name)
+		return nil
+	}
 	if err := a.rpg.EquipCosmetic(sl, next.Key); err == nil {
 		if sl == "theme" {
 			st.ApplyTheme(next.SlotValue)

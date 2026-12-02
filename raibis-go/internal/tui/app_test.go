@@ -77,10 +77,50 @@ func TestAllEightViewsPixelArtCreatorAndCrossProcessReactivity(t *testing.T) {
 				t.Fatal("expected narrow Sanctuary shop and return shortcut")
 			}
 			_, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
-			if scene := app.View(); !strings.Contains(scene, "OBSERVATION DECK") || !strings.Contains(scene, "Open Shop") {
+			if scene := app.View(); !strings.Contains(scene, "OBSERVATION DECK") || !strings.Contains(scene, "v Shop") {
 				t.Fatal("expected narrow Sanctuary scene and shop shortcut")
 			}
 		}
+	}
+
+	// Design preview must never equip an item or alter the token balance.
+	before, err := store.GetCharacterState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.SetDesignPreview(true)
+	app.currentTab, app.charSubMode, app.wardrobeSlotIdx = tabCharacter, 2, 0
+	app.cycleWardrobeItem(1)
+	if app.previewGear["headgear"] == "" {
+		t.Fatal("expected preview gear selection")
+	}
+	after, err := store.GetCharacterState()
+	if err != nil || after.EquippedHeadgear != before.EquippedHeadgear || after.SovereignTokens != before.SovereignTokens {
+		t.Fatalf("preview changed persisted character: before=%+v after=%+v err=%v", before, after, err)
+	}
+	_, _ = app.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	_, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+	if !app.fullscreen {
+		t.Fatal("expected fullscreen character")
+	}
+	rendered := app.View()
+	lines := strings.Split(rendered, "\n")
+	if len(lines) != 24 || !strings.Contains(lines[len(lines)-1], "f/Esc") || !strings.Contains(rendered, "CHARACTER STUDIO") {
+		t.Fatal("fullscreen must fit the terminal with a fixed footer")
+	}
+	_, _ = app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if app.fullscreen {
+		t.Fatal("escape should leave fullscreen")
+	}
+	app.currentTab = tabSanctuary
+	_, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+	if !strings.Contains(app.View(), "THE CITADEL") {
+		t.Fatal("expected fullscreen Sanctuary")
+	}
+	app.fullscreen = false
+	app.SetDesignPreview(false)
+	if len(app.previewGear) != 0 {
+		t.Fatal("preview gear must be discarded")
 	}
 
 	// Test Character Creator Studio randomization & persistence into SQLite avatar_json

@@ -134,3 +134,19 @@ Both projects can read/write the same file — schema uses
 ## License
 
 MIT
+
+## LifeGame artwork and design preview
+
+Run `go run ./cmd/lifeos tui` and open Character (`6`) or Sanctuary (`7`).
+Press `f` for fullscreen artwork and `f` or Escape to return. On Character,
+press `w` for wardrobe, `j`/`k` to select a slot and `h`/`l` to cycle items.
+Press `?` for the complete keyboard reference and Page Up/Page Down to scroll
+long views. The bottom row shows shortcuts for the current view.
+
+For a temporary gallery of locked items, run `go run ./cmd/lifeos tui --preview`,
+or press uppercase `D` on Character or Sanctuary to toggle it during a session.
+Wardrobe selections and the fully furnished Sanctuary are visual previews only:
+nothing is unlocked, equipped, purchased, or saved. Purchases are disabled while
+preview mode is active. Press `D` again to restore the saved appearance.
+Fullscreen artwork enlarges in whole pixel steps as terminal space permits; a
+larger terminal with true-colour support gives the most detail.

@@ -5,6 +5,11 @@ import "github.com/raibis/raibis-go/internal/domain"
 // RenderCitadelCutaway paints three distinct rooms on a true-colour half-block canvas.
 // Equipment is drawn in fixed, separate locations so purchases remain recognizable.
 func RenderCitadelCutaway(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInventoryItem, ch *domain.RPGCharacterState, tick int) string {
+	return RenderCitadelCutawayScaled(sanc, inv, ch, tick, 1)
+}
+
+// RenderCitadelCutawayScaled enlarges the scene while retaining crisp edges.
+func RenderCitadelCutawayScaled(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInventoryItem, ch *domain.RPGCharacterState, tick, scale int) string {
 	cv := New(68, 32)
 	tier := 1
 	if sanc != nil && sanc.ArchitectureTier > 0 {
@@ -44,6 +49,16 @@ func RenderCitadelCutaway(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInven
 	for x := 4; x < 64; x += 8 {
 		cv.FillRect(x, 28, 5, 1, "#385268")
 	}
+
+	// Beveled floor edges and converging seams suggest depth behind the rooms.
+	for i := 0; i < 4; i++ {
+		cv.Set(4+i, 24+i/2, "#6a8792")
+		cv.Set(63-i, 24+i/2, "#6a8792")
+		cv.Set(25+i, 24+i/2, "#567388")
+		cv.Set(42-i, 24+i/2, "#567388")
+	}
+	cv.FillRect(4, 30, 60, 1, "#0d1725")
+	cv.FillRect(7, 29, 54, 1, "#708ba0")
 
 	// Oversized central viewport, with a planet and fixed stars. The reflection
 	// and frame provide depth while keeping the foreground readable.
@@ -120,5 +135,5 @@ func RenderCitadelCutaway(sanc *domain.RPGSanctuaryState, inv []*domain.RPGInven
 	for i := 0; i < trophies && i < 5; i++ {
 		cv.DrawSprite(25+i*4, 27, []string{"GGG", ".G."}, map[rune]string{'G': "#ffe08a"})
 	}
-	return cv.Render()
+	return cv.Scale(scale).Render()
 }

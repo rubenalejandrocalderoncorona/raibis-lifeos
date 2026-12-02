@@ -122,15 +122,20 @@ const outlineHex = "#080b17"
 
 // RenderCharacterScene renders a 32x34 pixel (32 cols x 17 rows) outlined 16-bit RPG portrait!
 func RenderCharacterScene(ch *domain.RPGCharacterState, tier domain.AscensionTier, flowOverdrive bool, tick int) string {
-	return renderCharacterInternal(ch, tier, flowOverdrive, tick, false)
+	return renderCharacterInternal(ch, tier, flowOverdrive, tick, false, 1)
 }
 
 // RenderCompactHeroPortrait renders a 24x20 pixel (24 cols x 10 rows) animated bust portrait for Tab 1 Command Deck!
 func RenderCompactHeroPortrait(ch *domain.RPGCharacterState, tier domain.AscensionTier, flowOverdrive bool, tick int) string {
-	return renderCharacterInternal(ch, tier, flowOverdrive, tick, true)
+	return renderCharacterInternal(ch, tier, flowOverdrive, tick, true, 1)
 }
 
-func renderCharacterInternal(ch *domain.RPGCharacterState, tier domain.AscensionTier, flowOverdrive bool, tick int, compactBust bool) string {
+// RenderCharacterSceneScaled enlarges the full portrait without smoothing its pixels.
+func RenderCharacterSceneScaled(ch *domain.RPGCharacterState, tier domain.AscensionTier, flow bool, tick, scale int) string {
+	return renderCharacterInternal(ch, tier, flow, tick, false, scale)
+}
+
+func renderCharacterInternal(ch *domain.RPGCharacterState, tier domain.AscensionTier, flowOverdrive bool, tick int, compactBust bool, scale int) string {
 	w, h := 32, 34
 	if compactBust {
 		w, h = 26, 20
@@ -138,7 +143,7 @@ func renderCharacterInternal(ch *domain.RPGCharacterState, tier domain.Ascension
 	cv := New(w, h)
 	if ch == nil {
 		cv.FillStarfieldBackdrop(0, tick)
-		return cv.Render()
+		return cv.Scale(scale).Render()
 	}
 
 	av := ch.ParseAvatar()
@@ -162,6 +167,11 @@ func renderCharacterInternal(ch *domain.RPGCharacterState, tier domain.Ascension
 		cv.FillRect(ox+8, 31, 16, 1, "#162447")
 		cv.FillRect(ox+6, 30, 20, 1, "#1f4068")
 		cv.FillRect(ox+9, 30, 14, 1, "#29adff")
+		// Layered rim and soft underlighting make the display plinth read in depth.
+		cv.FillRect(ox+8, 32, 16, 1, "#314767")
+		cv.FillRect(ox+10, 33, 12, 1, "#0c152a")
+		cv.Set(ox+7, 31, "#87e7f4")
+		cv.Set(ox+24, 31, "#87e7f4")
 	}
 
 	// Aura / Flow Overdrive rising energy sparks
@@ -212,7 +222,7 @@ func renderCharacterInternal(ch *domain.RPGCharacterState, tier domain.Ascension
 	// 8. Outlined Animated Companion Pet
 	drawOutlinedCompanion(cv, ox, ch.EquippedCompanion, tick, compactBust)
 
-	return cv.Render()
+	return cv.Scale(scale).Render()
 }
 
 // RenderEvolutionMiniSprite renders a crisp 14x16 pixel (14 cols x 8 rows) outlined evolution card!

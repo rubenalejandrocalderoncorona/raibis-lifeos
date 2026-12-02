@@ -69,6 +69,20 @@ func (c *Canvas) DrawRectOutline(x, y, w, h int, hex string) {
 	}
 }
 
+// Scale uses nearest-neighbour enlargement to keep pixel art crisp.
+func (c *Canvas) Scale(factor int) *Canvas {
+	if factor < 2 {
+		return c
+	}
+	out := New(c.W*factor, c.H*factor)
+	for y := 0; y < c.H; y++ {
+		for x := 0; x < c.W; x++ {
+			out.FillRect(x*factor, y*factor, factor, factor, c.Get(x, y))
+		}
+	}
+	return out
+}
+
 // DrawSprite blits an ASCII pixel-map onto (ox, oy), ignoring '.' and ' ' as transparent.
 func (c *Canvas) DrawSprite(ox, oy int, rows []string, palette map[rune]string) {
 	for dy, row := range rows {
