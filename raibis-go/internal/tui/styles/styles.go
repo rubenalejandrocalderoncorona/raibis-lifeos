@@ -2,12 +2,13 @@ package styles
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 )
 
-// Theme defines a complete Lipgloss color palette unlockable in The Sanctuary.
+// Theme defines a complete Lipgloss color palette.
 type Theme struct {
 	Key           string
 	Name          string
@@ -27,6 +28,13 @@ type Theme struct {
 }
 
 var Themes = map[string]Theme{
+	"graphite": {
+		Key: "graphite", Name: "Graphite",
+		Bg: "#121619", Surface: "#191f23", Card: "#20272c", SurfaceRaised: "#303c43",
+		Border: "#49565d", Accent: "#82c8be", Gold: "#e3bd8a",
+		Muted: "#aebbc1", Dim: "#85949c", Success: "#8ec3a0", Warning: "#edba75",
+		Danger: "#ef929b", Text: "#edf2f3",
+	},
 	"pico8_rebel": {
 		Key: "pico8_rebel", Name: "Rebel Sky PICO-8",
 		Bg: "#090d1e", Card: "#151d38", Surface: "#10172d", SurfaceRaised: "#213052", Border: "#2c3e6b", Accent: "#29adff", Gold: "#ffec27",
@@ -62,6 +70,16 @@ var Themes = map[string]Theme{
 		Bg: "#141414", Card: "#222222", Surface: "#1c1c1c", SurfaceRaised: "#303030", Border: "#444444", Accent: "#f0f0f0", Gold: "#d0d0d0",
 		Muted: "#9e9e9e", Dim: "#616161", Success: "#cfcfcf", Warning: "#b0b0b0", Danger: "#888888", Text: "#ededed",
 	},
+}
+
+// ThemeKeys returns the available launch-time themes in display order.
+func ThemeKeys() []string {
+	keys := make([]string, 0, len(Themes))
+	for key := range Themes {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 // Active palette variables (updated dynamically when ApplyTheme is called).

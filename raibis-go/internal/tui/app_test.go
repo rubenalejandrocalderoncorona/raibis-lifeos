@@ -2,11 +2,15 @@ package tui
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"github.com/raibis/raibis-go/internal/domain"
 	"github.com/raibis/raibis-go/internal/service"
 	"github.com/raibis/raibis-go/internal/storage"
@@ -152,5 +156,39 @@ func TestAllEightViewsPixelArtCreatorAndCrossProcessReactivity(t *testing.T) {
 	_, _ = app.Update(extMsg)
 	if !strings.Contains(app.toastMsg, "Hermes Sync") {
 		t.Fatalf("expected live Hermes Sync toast banner, got %q", app.toastMsg)
+	}
+}
+
+func TestTabBarUnderlineFollowsEntireActiveLabel(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+
+	// Match the printed text for each SGR run so the spaces in the label
+	// must be underlined as well as its words.
+	runs := regexp.MustCompile("\x1b\\[([0-9;]+)m([^\x1b]*)")
+	for _, tc := range []struct {
+		width  int
+		active int
+		label  string
+	}{
+		{120, tabDeck, "Command Deck"},
+		{80, tabHarness, "Harness"},
+		{23, tabHarness, "Harness"},
+	} {
+		app := &App{width: tc.width, currentTab: tc.active}
+		bar := app.renderTabBar()
+		if lipgloss.Width(bar) != tc.width || strings.Contains(bar, "\n") {
+			t.Fatalf("navigation at %d columns must fit on one line", tc.width)
+		}
+		var underlined strings.Builder
+		for _, run := range runs.FindAllStringSubmatch(bar, -1) {
+			if strings.HasPrefix(run[1], "4;") || strings.HasPrefix(run[1], "1;4;") {
+				underlined.WriteString(run[2])
+			}
+		}
+		if got := underlined.String(); got != tc.label {
+			t.Fatalf("at %d columns, underline covers %q instead of %q (rendered %q)", tc.width, got, tc.label, ansi.Strip(bar))
+		}
 	}
 }

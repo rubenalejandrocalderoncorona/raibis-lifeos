@@ -28,7 +28,7 @@ const (
 	tabRituals
 	tabCharacter
 	tabSanctuary
-	tabCodex
+	tabHarness
 	tabCount
 )
 
@@ -40,7 +40,7 @@ var tabNames = [tabCount]string{
 	"Rituals",
 	"Character",
 	"Sanctuary",
-	"Codex",
+	"Harness",
 }
 
 type tickSecondMsg time.Time
@@ -67,14 +67,15 @@ type App struct {
 	harness  harness.Harness
 	dbPath   string
 
-	width        int
-	height       int
-	currentTab   int
-	err          error
-	fullscreen   bool
-	preview      bool
-	previewGear  map[string]string
-	scrollOffset int
+	width         int
+	height        int
+	currentTab    int
+	err           error
+	themeOverride string
+	fullscreen    bool
+	preview       bool
+	previewGear   map[string]string
+	scrollOffset  int
 
 	// Live HUD & Cached Entities
 	hud               *domain.CharacterHUD
@@ -136,8 +137,8 @@ type App struct {
 	shopIdx         int
 	rewardIdx       int
 	themeIdx        int
-	codexSubTab     int
-	codexIdx        int
+	harnessSubTab   int
+	harnessIdx      int
 	customTypeIdx   int
 }
 
@@ -182,6 +183,20 @@ func New(svc service.TaskService) *App {
 		capture:       overlay.New(),
 		copilot:       NewCoPilotDrawer(),
 		expandedAttrs: make(map[int64]bool),
+	}
+}
+
+// SetThemeOverride applies a launch-time palette without changing the saved loadout.
+func (a *App) SetThemeOverride(key string) {
+	a.themeOverride = key
+	if key != "" {
+		st.ApplyTheme(key)
+	}
+}
+
+func (a *App) applySavedTheme(key string) {
+	if a.themeOverride == "" && key != "" {
+		st.ApplyTheme(key)
 	}
 }
 
@@ -279,7 +294,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.lastDataVersion = m.dataVersion
 		}
 		if a.hud != nil && a.hud.Character != nil && a.hud.Character.ActiveTheme != "" {
-			st.ApplyTheme(a.hud.Character.ActiveTheme)
+			a.applySavedTheme(a.hud.Character.ActiveTheme)
 		}
 		return a, nil
 
@@ -525,7 +540,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.scrollOffset = 0
 			return a, nil
 		case key.Matches(km, Keys.View8):
-			a.currentTab = tabCodex
+			a.currentTab = tabHarness
 			a.fullscreen = false
 			a.scrollOffset = 0
 			return a, nil
@@ -633,51 +648,69 @@ func (a *App) renderPersistentHUD() string {
 }
 
 func (a *App) renderTabBar() string {
-	shortNames := [tabCount]string{"Deck", "Quests", "Sprint", "Bosses", "Rituals", "Avatar", "Citadel", "Codex"}
-	var labels [tabCount]string
-	var trackWidth int
-	for _, names := range [][tabCount]string{tabNames, shortNames, {}} {
-		trackWidth = 0
-		for i, name := range names {
-			labels[i] = fmt.Sprintf("%d", i+1)
+	shortNames := [tabCount]string{"Deck", "Quests", "Sprint", "Arcs", "Rituals", "Avatar", "Citadel", "Harness"}
+	width := maxIntVal(1, a.width)
+	names := tabNames
+	gutter := " "
+	// Each tab takes one cell for the shortcut, plus a space when it has a label.
+	trackWidth := func(names [tabCount]string) int {
+		total := tabCount + (tabCount-1)*len(gutter)
+		for _, name := range names {
 			if name != "" {
-				labels[i] += " " + name
+				total += 1 + lipgloss.Width(name)
 			}
-			trackWidth += lipgloss.Width(labels[i]) + 2*st.CellInset
 		}
-		if trackWidth <= a.width {
-			break
+		return total
+	}
+	if trackWidth(names) > width {
+		names = shortNames
+	}
+	if trackWidth(names) > width {
+		names = [tabCount]string{}
+		names[a.currentTab] = shortNames[a.currentTab]
+		if trackWidth(names) > width {
+			names[a.currentTab] = ""
+		}
+		if trackWidth(names) > width {
+			gutter = ""
 		}
 	}
 
-	rail := lipgloss.NewStyle().Foreground(st.ColBorder).Background(st.ColBg)
-	accent := rail.Foreground(st.ColAccent)
-	var nav, underline strings.Builder
-	for i, label := range labels {
-		style := lipgloss.NewStyle().Foreground(st.ColMuted).Background(st.ColSurface).Padding(0, st.CellInset)
-		rule := rail
-		glyph := "─"
+	keyStyle := lipgloss.NewStyle().Foreground(st.ColMuted).Background(st.ColSurfaceRaised)
+	activeKey := keyStyle.Foreground(st.ColBg).Background(st.ColAccent).Bold(true)
+	labelStyle := lipgloss.NewStyle().Foreground(st.ColMuted)
+	profile := lipgloss.ColorProfile()
+	var items []string
+	for i, name := range names {
+		key := fmt.Sprint(i + 1)
+		item := keyStyle.Render(key)
+		label := labelStyle.Render(name)
 		if i == a.currentTab {
-			style = style.Foreground(st.ColText).Background(st.ColSurfaceRaised).Bold(true)
-			rule = accent.Background(st.ColSurfaceRaised)
-			glyph = "━"
+			item = activeKey.Render(key)
+			// One SGR run covers the complete name, including internal spaces.
+			label = profile.String(name).Bold().Underline().Foreground(profile.Color(string(st.ColText))).String()
 		}
-		cell := style.Render(label)
-		nav.WriteString(cell)
-		underline.WriteString(rule.Render(strings.Repeat(glyph, lipgloss.Width(cell))))
+		if name != "" {
+			item += " " + label
+		}
+		items = append(items, item)
 	}
-	remaining := maxIntVal(0, a.width-trackWidth)
+	nav := strings.Join(items, gutter)
+	// When the terminal has fewer than eight columns, keep the active shortcut visible.
+	if width < tabCount {
+		nav = items[a.currentTab]
+	}
 	toast := ""
 	if a.toastMsg != "" {
 		label := "★ " + a.toastMsg
-		if lipgloss.Width(label)+2*st.CellInset <= remaining {
-			nav.WriteString(st.Pill(label, st.ColSurfaceRaised, st.ColGold))
+		pill := st.Pill(label, st.ColSurfaceRaised, st.ColGold)
+		if lipgloss.Width(nav)+1+lipgloss.Width(pill) <= width {
+			nav += " " + pill
 		} else {
-			toast = "\n" + st.Pill(ansi.Truncate(label, maxIntVal(1, a.width-2*st.CellInset), "…"), st.ColSurfaceRaised, st.ColGold)
+			toast = "\n" + st.Pill(ansi.Truncate(label, maxIntVal(1, width-2*st.CellInset), "…"), st.ColSurfaceRaised, st.ColGold)
 		}
 	}
-	underline.WriteString(rail.Render(strings.Repeat("─", remaining)))
-	return st.SurfaceLine(nav.String(), maxIntVal(1, a.width), st.ColSurface) + "\n" + underline.String() + toast
+	return st.SurfaceLine(nav, width, st.ColSurface) + toast
 }
 
 func (a *App) View() string {
@@ -705,8 +738,8 @@ func (a *App) View() string {
 		content = a.renderCharacterView(a.width, bodyH)
 	case tabSanctuary:
 		content = a.renderSanctuaryView(a.width, bodyH)
-	case tabCodex:
-		content = a.renderCodexView(a.width, bodyH)
+	case tabHarness:
+		content = a.renderHarnessView(a.width, bodyH)
 	}
 
 	if a.fullscreen && (a.currentTab == tabCharacter || a.currentTab == tabSanctuary) {

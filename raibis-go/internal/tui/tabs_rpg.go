@@ -704,14 +704,14 @@ func (a *App) shopItems(themesOnly bool) []domain.CatalogItem {
 	return out
 }
 
-// ── TAB 8: CODEX (VAULT NOTES, RESOURCES, WORKSPACES, AUTOMATIONS, CUSTOM) ───
+// ── TAB 8: HARNESS (VAULT NOTES, RESOURCES, WORKSPACES, AUTOMATIONS, CUSTOM) ───
 
-func (a *App) renderCodexView(w, h int) string {
+func (a *App) renderHarnessView(w, h int) string {
 	panelW := maxIntVal(18, w-1)
 	subTabs := []string{"Vault Notes", "Resources", "Workspaces", "Automations", "Custom Schemas"}
 	var bar []string
 	for i, nm := range subTabs {
-		if i == a.codexSubTab {
+		if i == a.harnessSubTab {
 			bar = append(bar, st.Pill(nm, st.ColGold, lipgloss.Color("#120824")))
 		} else {
 			bar = append(bar, st.Pill(nm, st.ColSurface, st.ColMuted))
@@ -720,19 +720,23 @@ func (a *App) renderCodexView(w, h int) string {
 
 	var lines []string
 	lines = append(lines, strings.Join(bar, " "), "")
+	if a.harness != nil {
+		lines = append(lines, st.StyleMuted.Render("Active harness: ")+st.StyleBold.Render(a.harness.DisplayName())+
+			"  "+st.StyleMuted.Render("Ctrl+H Co-Pilot"), "")
+	}
 
-	switch a.codexSubTab {
+	switch a.harnessSubTab {
 	case 0:
 		notes, _ := a.store.ListNotes(nil, nil, nil)
-		if a.codexIdx >= len(notes) {
-			a.codexIdx = maxIntVal(0, len(notes)-1)
+		if a.harnessIdx >= len(notes) {
+			a.harnessIdx = maxIntVal(0, len(notes)-1)
 		}
 		if len(notes) == 0 {
 			lines = append(lines, st.StyleDim.Render("No vault notes yet. Press [n] to create or [E] to open in $EDITOR."))
 		}
 		for i, n := range notes {
 			cur := "  "
-			selected := i == a.codexIdx
+			selected := i == a.harnessIdx
 			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
@@ -743,7 +747,7 @@ func (a *App) renderCodexView(w, h int) string {
 			lines = append(lines, st.SelectedRow(fmt.Sprintf("%s#%-3d %s %s", cur, n.ID, st.PadRight(st.StyleBold.Render(st.Truncate(n.Title, 32)), 32), st.StyleDim.Render(st.Truncate(fp, 44))), st.PanelContentWidth(panelW), selected))
 		}
 		if len(notes) > 0 && a.vlt != nil {
-			sel := notes[a.codexIdx]
+			sel := notes[a.harnessIdx]
 			body := sel.Body
 			if sel.FilePath != nil {
 				if content, err := a.vlt.ReadFile(*sel.FilePath); err == nil && content != "" {
@@ -757,12 +761,12 @@ func (a *App) renderCodexView(w, h int) string {
 
 	case 1:
 		resList, _ := a.store.ListResources()
-		if a.codexIdx >= len(resList) {
-			a.codexIdx = maxIntVal(0, len(resList)-1)
+		if a.harnessIdx >= len(resList) {
+			a.harnessIdx = maxIntVal(0, len(resList)-1)
 		}
 		for i, r := range resList {
 			cur := "  "
-			selected := i == a.codexIdx
+			selected := i == a.harnessIdx
 			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
@@ -771,11 +775,11 @@ func (a *App) renderCodexView(w, h int) string {
 
 	case 2:
 		wsList, _ := a.store.ListWorkspaces()
-		if a.codexIdx >= len(wsList)+1 {
-			a.codexIdx = 0
+		if a.harnessIdx >= len(wsList)+1 {
+			a.harnessIdx = 0
 		}
 		allCur := "  "
-		selected := a.codexIdx == 0
+		selected := a.harnessIdx == 0
 		if selected {
 			allCur = st.StyleGold.Render("▶ ")
 		}
@@ -786,7 +790,7 @@ func (a *App) renderCodexView(w, h int) string {
 		lines = append(lines, st.SelectedRow(fmt.Sprintf("%s🌐 All Workspaces (Global View)%s", allCur, allAct), st.PanelContentWidth(panelW), selected))
 		for idx, ws := range wsList {
 			cur := "  "
-			selected := idx+1 == a.codexIdx
+			selected := idx+1 == a.harnessIdx
 			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
@@ -799,12 +803,12 @@ func (a *App) renderCodexView(w, h int) string {
 
 	case 3:
 		autos, _ := a.store.ListAutomations("")
-		if a.codexIdx >= len(autos) {
-			a.codexIdx = maxIntVal(0, len(autos)-1)
+		if a.harnessIdx >= len(autos) {
+			a.harnessIdx = maxIntVal(0, len(autos)-1)
 		}
 		for i, au := range autos {
 			cur := "  "
-			selected := i == a.codexIdx
+			selected := i == a.harnessIdx
 			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
@@ -826,12 +830,12 @@ func (a *App) renderCodexView(w, h int) string {
 			ct := cTypes[a.customTypeIdx]
 			lines = append(lines, st.StyleAccent.Render(fmt.Sprintf("Active Schema [</>]: %s %s (%s)", ct.Icon, ct.DisplayName, ct.Name)))
 			recs, _ := a.store.ListCustomEntities(ct.Name)
-			if a.codexIdx >= len(recs) {
-				a.codexIdx = maxIntVal(0, len(recs)-1)
+			if a.harnessIdx >= len(recs) {
+				a.harnessIdx = maxIntVal(0, len(recs)-1)
 			}
 			for i, rc := range recs {
 				cur := "  "
-				selected := i == a.codexIdx
+				selected := i == a.harnessIdx
 				if selected {
 					cur = st.StyleGold.Render("▶ ")
 				}
@@ -840,7 +844,7 @@ func (a *App) renderCodexView(w, h int) string {
 		}
 	}
 
-	panel := st.TitledPanel("📚 SECOND-BRAIN CODEX & VAULT", "OBSIDIAN SYNC", strings.Join(lines, "\n"), maxIntVal(48, w-2), true, false)
+	panel := st.TitledPanel("Harness", "OBSIDIAN SYNC", strings.Join(lines, "\n"), panelW, true, false)
 	keys := st.KeyBar("h/l", "Section", "j/k", "Select", "n/e", "New/Edit", "E", "$EDITOR (.md)", "T", "New Schema", "d", "Delete")
 	return panel + "\n" + keys
 }

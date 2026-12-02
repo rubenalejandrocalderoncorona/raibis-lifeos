@@ -389,7 +389,7 @@ func RenderHelpModal(width int) string {
 		st.StyleGold.Render("GLOBAL NAVIGATION"),
 		"  1–8 / Tab / Shift+Tab   Switch Primary Tabs",
 		"  Space / :               Enhanced Quick Capture (~5sp #high @proj ^sprint %tag !date)",
-		"  Ctrl+H                  Toggle AI Co-Pilot Drawer (Hermes / Any Harness)",
+		"  Ctrl+H                  Toggle AI Co-Pilot Drawer (any configured harness)",
 		"  /                       Fuzzy Filter active list",
 		"  ?                       Toggle Keybinding Cheat-Sheet",
 		"  Page Up / Page Down     Scroll long views and this reference",
@@ -414,7 +414,7 @@ func RenderHelpModal(width int) string {
 		"  C (Tab 4)               Defeat Project Boss / Clear Goal (+◈ Tokens & Trophy)",
 		"  + / - (Tab 4 Goals)     Increment / Decrement Goal numeric progress",
 		"",
-		st.StyleGold.Render("CHARACTER STUDIO, SANCTUARY & CODEX (Tabs 6–8)"),
+		st.StyleGold.Render("CHARACTER STUDIO, SANCTUARY & HARNESS (Tabs 6–8)"),
 		"  f / Esc (Tabs 6–7)      Enter / exit fullscreen artwork",
 		"  D (Tabs 6–7)            Toggle temporary locked-item design preview",
 		"  v (Tab 7, narrow)       Switch between Citadel and shop",
@@ -425,7 +425,7 @@ func RenderHelpModal(width int) string {
 		"  G (Tab 6)               Ascend Season Prestige (at 1,825/1,825 MP)",
 		"  h / l (Tab 7)           Shop / Trophy Hall / Real-World Rewards / Themes",
 		"  b / Enter (Tab 7)       Purchase Citadel Module or Redeem Reward",
-		"  h / l (Tab 8 Codex)     Notes | Resources | Workspaces | Automations | Custom",
+		"  h / l (Tab 8 Harness)     Notes | Resources | Workspaces | Automations | Custom",
 		"  E (Tab 8 Notes)         Open Vault Markdown file directly in $EDITOR",
 	}, "\n")
 

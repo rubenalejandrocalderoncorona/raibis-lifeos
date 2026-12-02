@@ -34,6 +34,7 @@ Commands:
            --db       <path>   SQLite database path    (default: ~/.local/share/raibis/lifeos.db)
            --vault    <path>   Vault root directory    (default: ~/LifeOS_Vault)
            --preview          Preview locked designs without saving or buying
+           --theme   <name>   Override the saved color palette (try graphite)
            --harness  <name>   AI Agent Harness        (default: hermes; supports claude, codex, gemini, opencode, custom)
 
   agent    Headless CLI for AI Harnesses (Hermes, Claude, Codex, Gemini, etc.)

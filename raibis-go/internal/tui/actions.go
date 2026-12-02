@@ -641,15 +641,15 @@ func (a *App) handleTabKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				if a.themeIdx < len(themes) {
 					th := themes[a.themeIdx]
 					if err := a.rpg.EquipCosmetic("theme", th.Key); err == nil {
-						st.ApplyTheme(th.SlotValue)
-						a.showToast("🎨 Applied Theme: " + th.Name)
+						a.applySavedTheme(th.SlotValue)
+						a.showToast("🎨 Equipped Theme: " + th.Name)
 						return a, a.reloadAllCmd()
 					}
 					toast, err := a.rpg.BuyCatalogItem(th.Key)
 					if err != nil {
 						a.showToast(err.Error())
 					} else {
-						st.ApplyTheme(th.SlotValue)
+						a.applySavedTheme(th.SlotValue)
 						a.showToast("🎨 " + toast.Summary)
 						return a, a.reloadAllCmd()
 					}
@@ -673,30 +673,30 @@ func (a *App) handleTabKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 
-	case tabCodex:
+	case tabHarness:
 		switch k {
 		case "h", "left", "[":
-			a.codexSubTab = (a.codexSubTab + 4) % 5
-			a.codexIdx = 0
+			a.harnessSubTab = (a.harnessSubTab + 4) % 5
+			a.harnessIdx = 0
 		case "l", "right", "]":
-			a.codexSubTab = (a.codexSubTab + 1) % 5
-			a.codexIdx = 0
+			a.harnessSubTab = (a.harnessSubTab + 1) % 5
+			a.harnessIdx = 0
 		case "j", "down":
-			a.codexIdx++
+			a.harnessIdx++
 		case "k", "up":
-			a.codexIdx = maxIntVal(0, a.codexIdx-1)
+			a.harnessIdx = maxIntVal(0, a.harnessIdx-1)
 		case "<", ",":
-			if a.codexSubTab == 4 {
+			if a.harnessSubTab == 4 {
 				a.customTypeIdx = maxIntVal(0, a.customTypeIdx-1)
 			}
 		case ">", ".":
-			if a.codexSubTab == 4 {
+			if a.harnessSubTab == 4 {
 				a.customTypeIdx++
 			}
 		case "n":
-			a.openCodexCreateForm()
+			a.openHarnessCreateForm()
 		case "T":
-			if a.codexSubTab == 4 {
+			if a.harnessSubTab == 4 {
 				a.form = OpenFormModal("custom_type_new", "Create Custom Entity Schema", 0, 0, []FormField{
 					{Key: "name", Label: "Slug", Placeholder: "certification"},
 					{Key: "display_name", Label: "Display Name", Placeholder: "Certification"},
@@ -704,12 +704,12 @@ func (a *App) handleTabKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}, a.width)
 			}
 		case "e":
-			a.openCodexEditForm()
+			a.openHarnessEditForm()
 		case "E":
-			if a.codexSubTab == 0 && a.vlt != nil {
+			if a.harnessSubTab == 0 && a.vlt != nil {
 				notes, _ := a.store.ListNotes(nil, nil, nil)
-				if a.codexIdx < len(notes) {
-					n := notes[a.codexIdx]
+				if a.harnessIdx < len(notes) {
+					n := notes[a.harnessIdx]
 					fp := ""
 					if n.FilePath != nil {
 						fp = *n.FilePath
@@ -723,27 +723,27 @@ func (a *App) handleTabKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "x", "enter":
-			if a.codexSubTab == 2 {
+			if a.harnessSubTab == 2 {
 				wsList, _ := a.store.ListWorkspaces()
-				if a.codexIdx == 0 {
+				if a.harnessIdx == 0 {
 					a.activeWorkspaceID = nil
 					a.showToast("Workspace Filter: All Workspaces")
-				} else if a.codexIdx-1 < len(wsList) {
-					id := wsList[a.codexIdx-1].ID
+				} else if a.harnessIdx-1 < len(wsList) {
+					id := wsList[a.harnessIdx-1].ID
 					a.activeWorkspaceID = &id
-					a.showToast("Workspace Filter: " + wsList[a.codexIdx-1].Name)
+					a.showToast("Workspace Filter: " + wsList[a.harnessIdx-1].Name)
 				}
-			} else if a.codexSubTab == 3 && k == "x" {
+			} else if a.harnessSubTab == 3 && k == "x" {
 				autos, _ := a.store.ListAutomations("")
-				if a.codexIdx < len(autos) {
-					au := autos[a.codexIdx]
+				if a.harnessIdx < len(autos) {
+					au := autos[a.harnessIdx]
 					au.Enabled = !au.Enabled
 					_ = a.store.UpdateAutomation(au)
 					a.showToast("Toggled Automation: " + au.Name)
 				}
 			}
 		case "d":
-			a.deleteCodexSelected()
+			a.deleteHarnessSelected()
 			return a, a.reloadAllCmd()
 		}
 	}
@@ -818,7 +818,7 @@ func (a *App) cycleWardrobeItem(dir int) tea.Cmd {
 	}
 	if err := a.rpg.EquipCosmetic(sl, next.Key); err == nil {
 		if sl == "theme" {
-			st.ApplyTheme(next.SlotValue)
+			a.applySavedTheme(next.SlotValue)
 		}
 		a.showToast("Equipped " + next.Name)
 	}
@@ -990,8 +990,8 @@ func (a *App) openHabitForm(ex *domain.Habit) {
 	}, a.width)
 }
 
-func (a *App) openCodexCreateForm() {
-	switch a.codexSubTab {
+func (a *App) openHarnessCreateForm() {
+	switch a.harnessSubTab {
 	case 0:
 		a.form = OpenFormModal("note", "New Vault-Synced Markdown Note", 0, 0, []FormField{
 			{Key: "title", Label: "Note Title", Placeholder: "Decision Log: Agent Architecture"},
@@ -1028,12 +1028,12 @@ func (a *App) openCodexCreateForm() {
 	}
 }
 
-func (a *App) openCodexEditForm() {
-	switch a.codexSubTab {
+func (a *App) openHarnessEditForm() {
+	switch a.harnessSubTab {
 	case 0:
 		notes, _ := a.store.ListNotes(nil, nil, nil)
-		if a.codexIdx < len(notes) {
-			n := notes[a.codexIdx]
+		if a.harnessIdx < len(notes) {
+			n := notes[a.harnessIdx]
 			body := n.Body
 			if n.FilePath != nil && a.vlt != nil {
 				if c, err := a.vlt.ReadFile(*n.FilePath); err == nil && c != "" {
@@ -1047,8 +1047,8 @@ func (a *App) openCodexEditForm() {
 		}
 	case 1:
 		res, _ := a.store.ListResources()
-		if a.codexIdx < len(res) {
-			r := res[a.codexIdx]
+		if a.harnessIdx < len(res) {
+			r := res[a.harnessIdx]
 			a.form = OpenFormModal("resource", "Edit Resource #"+strconv.FormatInt(r.ID, 10), r.ID, 0, []FormField{
 				{Key: "title", Label: "Resource Title", Value: r.Title},
 				{Key: "resource_type", Label: "Type", Value: r.ResourceType},
@@ -1059,34 +1059,34 @@ func (a *App) openCodexEditForm() {
 	}
 }
 
-func (a *App) deleteCodexSelected() {
-	switch a.codexSubTab {
+func (a *App) deleteHarnessSelected() {
+	switch a.harnessSubTab {
 	case 0:
 		notes, _ := a.store.ListNotes(nil, nil, nil)
-		if a.codexIdx < len(notes) {
-			if notes[a.codexIdx].FilePath != nil && a.vlt != nil {
-				_ = a.vlt.DeleteFile(*notes[a.codexIdx].FilePath)
+		if a.harnessIdx < len(notes) {
+			if notes[a.harnessIdx].FilePath != nil && a.vlt != nil {
+				_ = a.vlt.DeleteFile(*notes[a.harnessIdx].FilePath)
 			}
-			_ = a.store.DeleteNote(notes[a.codexIdx].ID)
+			_ = a.store.DeleteNote(notes[a.harnessIdx].ID)
 			a.showToast("Deleted Note")
 		}
 	case 1:
 		res, _ := a.store.ListResources()
-		if a.codexIdx < len(res) {
-			_ = a.store.DeleteResource(res[a.codexIdx].ID)
+		if a.harnessIdx < len(res) {
+			_ = a.store.DeleteResource(res[a.harnessIdx].ID)
 			a.showToast("Deleted Resource")
 		}
 	case 2:
 		wsList, _ := a.store.ListWorkspaces()
-		if a.codexIdx > 0 && a.codexIdx-1 < len(wsList) {
-			_ = a.store.DeleteWorkspace(wsList[a.codexIdx-1].ID)
+		if a.harnessIdx > 0 && a.harnessIdx-1 < len(wsList) {
+			_ = a.store.DeleteWorkspace(wsList[a.harnessIdx-1].ID)
 			a.activeWorkspaceID = nil
 			a.showToast("Deleted Workspace")
 		}
 	case 3:
 		autos, _ := a.store.ListAutomations("")
-		if a.codexIdx < len(autos) {
-			_ = a.store.DeleteAutomation(autos[a.codexIdx].ID)
+		if a.harnessIdx < len(autos) {
+			_ = a.store.DeleteAutomation(autos[a.harnessIdx].ID)
 			a.showToast("Deleted Automation")
 		}
 	case 4:
@@ -1094,8 +1094,8 @@ func (a *App) deleteCodexSelected() {
 		if len(cTypes) > 0 && a.customTypeIdx < len(cTypes) {
 			ct := cTypes[a.customTypeIdx]
 			recs, _ := a.store.ListCustomEntities(ct.Name)
-			if a.codexIdx < len(recs) {
-				_ = a.store.DeleteCustomEntity(ct.Name, recs[a.codexIdx].ID)
+			if a.harnessIdx < len(recs) {
+				_ = a.store.DeleteCustomEntity(ct.Name, recs[a.harnessIdx].ID)
 				a.showToast("Deleted Custom Entity")
 			}
 		}
