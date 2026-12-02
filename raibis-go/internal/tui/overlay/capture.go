@@ -30,9 +30,9 @@ type Model struct {
 
 func New() Model {
 	ti := textinput.New()
-	ti.Placeholder = "Title #priority @project !YYYY-MM-DD"
-	ti.CharLimit = 200
-	ti.Width = 60
+	ti.Placeholder = "Fix auth proxy ~5sp #high @gateway ^active %agentic !2026-12-15"
+	ti.CharLimit = 260
+	ti.Width = 72
 	return Model{input: ti}
 }
 

@@ -1,65 +1,133 @@
 package styles
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"fmt"
+	"strings"
 
-// Colour palette — dark theme inspired by the existing raibis GUI.
+	"github.com/charmbracelet/lipgloss"
+)
+
+// Theme defines a complete Lipgloss color palette unlockable in The Sanctuary.
+type Theme struct {
+	Key     string
+	Name    string
+	Bg      lipgloss.Color
+	Card    lipgloss.Color
+	Border  lipgloss.Color
+	Accent  lipgloss.Color
+	Gold    lipgloss.Color
+	Muted   lipgloss.Color
+	Dim     lipgloss.Color
+	Success lipgloss.Color
+	Warning lipgloss.Color
+	Danger  lipgloss.Color
+	Text    lipgloss.Color
+}
+
+var Themes = map[string]Theme{
+	"pico8_rebel": {
+		Key: "pico8_rebel", Name: "Rebel Sky PICO-8",
+		Bg: "#090d1e", Card: "#151d38", Border: "#2c3e6b", Accent: "#29adff", Gold: "#ffec27",
+		Muted: "#83769c", Dim: "#3f5078", Success: "#00e436", Warning: "#ffa300", Danger: "#ff004d", Text: "#fff1e8",
+	},
+	"raibis_deep": {
+		Key: "raibis_deep", Name: "Raibis Deep",
+		Bg: "#0f1923", Card: "#162030", Border: "#1e3a5f", Accent: "#378ADD", Gold: "#f0c674",
+		Muted: "#5a8ab0", Dim: "#3a5a7a", Success: "#6dcc8a", Warning: "#d4a84b", Danger: "#e07070", Text: "#d8e8f5",
+	},
+	"tokyo_night": {
+		Key: "tokyo_night", Name: "Tokyo Night",
+		Bg: "#1a1b26", Card: "#24283b", Border: "#414868", Accent: "#7aa2f7", Gold: "#e0af68",
+		Muted: "#7dcfff", Dim: "#565f89", Success: "#9ece6a", Warning: "#e0af68", Danger: "#f7768e", Text: "#c0caf5",
+	},
+	"catppuccin_mocha": {
+		Key: "catppuccin_mocha", Name: "Catppuccin Mocha",
+		Bg: "#1e1e2e", Card: "#313244", Border: "#45475a", Accent: "#cba6f7", Gold: "#f9e2af",
+		Muted: "#89b4fa", Dim: "#6c7086", Success: "#a6e3a1", Warning: "#fab387", Danger: "#f38ba8", Text: "#cdd6f4",
+	},
+	"phosphor_green": {
+		Key: "phosphor_green", Name: "Phosphor CRT Green",
+		Bg: "#050d07", Card: "#0b1c10", Border: "#1b5e20", Accent: "#33ff66", Gold: "#b2ff59",
+		Muted: "#29cc52", Dim: "#19662d", Success: "#69f0ae", Warning: "#eeff41", Danger: "#ff5252", Text: "#ccffda",
+	},
+	"cyberpunk_gold": {
+		Key: "cyberpunk_gold", Name: "Cyberpunk Gold",
+		Bg: "#0d0b14", Card: "#191326", Border: "#5c4300", Accent: "#ffd700", Gold: "#ffea00",
+		Muted: "#00e5ff", Dim: "#6e5c85", Success: "#00e676", Warning: "#ffab00", Danger: "#ff2a85", Text: "#fff8dc",
+	},
+	"monochrome_zen": {
+		Key: "monochrome_zen", Name: "Monochrome Zen",
+		Bg: "#141414", Card: "#222222", Border: "#444444", Accent: "#f0f0f0", Gold: "#d0d0d0",
+		Muted: "#9e9e9e", Dim: "#616161", Success: "#cfcfcf", Warning: "#b0b0b0", Danger: "#888888", Text: "#ededed",
+	},
+}
+
+// Active palette variables (updated dynamically when ApplyTheme is called).
 var (
 	ColBg      = lipgloss.Color("#0f1923")
 	ColCard    = lipgloss.Color("#162030")
 	ColBorder  = lipgloss.Color("#1e3a5f")
 	ColAccent  = lipgloss.Color("#378ADD")
+	ColGold    = lipgloss.Color("#f0c674")
 	ColMuted   = lipgloss.Color("#5a8ab0")
-	ColDim     = lipgloss.Color("#2a4a6a")
+	ColDim     = lipgloss.Color("#3a5a7a")
 	ColSuccess = lipgloss.Color("#6dcc8a")
 	ColWarning = lipgloss.Color("#d4a84b")
 	ColDanger  = lipgloss.Color("#e07070")
 	ColText    = lipgloss.Color("#d8e8f5")
+
+	StyleTitle        lipgloss.Style
+	StyleMuted        lipgloss.Style
+	StyleDim          lipgloss.Style
+	StyleBold         lipgloss.Style
+	StyleAccent       lipgloss.Style
+	StyleGold         lipgloss.Style
+	StyleSuccess      lipgloss.Style
+	StyleWarning      lipgloss.Style
+	StyleDanger       lipgloss.Style
+	StyleBorder       lipgloss.Style
+	StyleActiveBorder lipgloss.Style
+	StyleGoldBorder   lipgloss.Style
+	StyleHeader       lipgloss.Style
 )
 
-// Shared Lip Gloss styles.
-var (
-	StyleTitle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(ColAccent)
+func init() {
+	ApplyTheme("pico8_rebel")
+}
 
-	StyleMuted = lipgloss.NewStyle().
-			Foreground(ColMuted)
+// ApplyTheme hot-swaps all shared Lipgloss styles to the chosen palette.
+func ApplyTheme(key string) {
+	th, ok := Themes[key]
+	if !ok {
+		th = Themes["raibis_deep"]
+	}
+	ColBg = th.Bg
+	ColCard = th.Card
+	ColBorder = th.Border
+	ColAccent = th.Accent
+	ColGold = th.Gold
+	ColMuted = th.Muted
+	ColDim = th.Dim
+	ColSuccess = th.Success
+	ColWarning = th.Warning
+	ColDanger = th.Danger
+	ColText = th.Text
 
-	StyleDim = lipgloss.NewStyle().
-			Foreground(ColDim)
+	StyleTitle = lipgloss.NewStyle().Bold(true).Foreground(ColAccent)
+	StyleMuted = lipgloss.NewStyle().Foreground(ColMuted)
+	StyleDim = lipgloss.NewStyle().Foreground(ColDim)
+	StyleBold = lipgloss.NewStyle().Bold(true).Foreground(ColText)
+	StyleAccent = lipgloss.NewStyle().Foreground(ColAccent)
+	StyleGold = lipgloss.NewStyle().Bold(true).Foreground(ColGold)
+	StyleSuccess = lipgloss.NewStyle().Foreground(ColSuccess)
+	StyleWarning = lipgloss.NewStyle().Foreground(ColWarning)
+	StyleDanger = lipgloss.NewStyle().Foreground(ColDanger)
+	StyleBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ColBorder)
+	StyleActiveBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ColAccent)
+	StyleGoldBorder = lipgloss.NewStyle().Border(lipgloss.DoubleBorder()).BorderForeground(ColGold)
+	StyleHeader = lipgloss.NewStyle().Background(ColCard).Foreground(ColAccent).Bold(true).Padding(0, 1)
+}
 
-	StyleBold = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(ColText)
-
-	StyleAccent = lipgloss.NewStyle().
-			Foreground(ColAccent)
-
-	StyleSuccess = lipgloss.NewStyle().
-			Foreground(ColSuccess)
-
-	StyleWarning = lipgloss.NewStyle().
-			Foreground(ColWarning)
-
-	StyleDanger = lipgloss.NewStyle().
-			Foreground(ColDanger)
-
-	StyleBorder = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(ColBorder)
-
-	StyleActiveBorder = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(ColAccent)
-
-	StyleHeader = lipgloss.NewStyle().
-			Background(ColCard).
-			Foreground(ColMuted).
-			Bold(true).
-			Padding(0, 1)
-)
-
-// PriorityColor returns a Lip Gloss style coloured by task priority.
 func PriorityStyle(p string) lipgloss.Style {
 	switch p {
 	case "urgent":
@@ -73,13 +141,14 @@ func PriorityStyle(p string) lipgloss.Style {
 	}
 }
 
-// StatusStyle returns a Lip Gloss style for a task status badge.
 func StatusStyle(s string) lipgloss.Style {
 	switch s {
-	case "done":
+	case "done", "completed":
 		return StyleSuccess.Copy()
-	case "in_progress":
+	case "in_progress", "active":
 		return StyleAccent.Copy()
+	case "review":
+		return StyleGold.Copy()
 	case "blocked":
 		return StyleDanger.Copy()
 	default:
@@ -87,9 +156,24 @@ func StatusStyle(s string) lipgloss.Style {
 	}
 }
 
-// ProgressBar renders a text progress bar.
-// e.g. width=20, pct=40 → "████████░░░░░░░░░░░░ 40%"
-func ProgressBar(pct, width int) string {
+func RankStyle(rank string) lipgloss.Style {
+	switch rank {
+	case "SS":
+		return lipgloss.NewStyle().Bold(true).Foreground(ColGold)
+	case "S", "A":
+		return lipgloss.NewStyle().Bold(true).Foreground(ColSuccess)
+	case "B", "C":
+		return lipgloss.NewStyle().Bold(true).Foreground(ColAccent)
+	default:
+		return lipgloss.NewStyle().Foreground(ColMuted)
+	}
+}
+
+// Bar renders a compact progress bar with custom fill style.
+func Bar(pct, width int, fillStyle lipgloss.Style) string {
+	if width < 4 {
+		width = 4
+	}
 	if pct < 0 {
 		pct = 0
 	}
@@ -97,24 +181,56 @@ func ProgressBar(pct, width int) string {
 		pct = 100
 	}
 	filled := pct * width / 100
-	bar := ""
-	for i := 0; i < filled; i++ {
-		bar += "█"
-	}
-	for i := filled; i < width; i++ {
-		bar += "░"
-	}
-	return StyleAccent.Render(bar) + StyleMuted.Render(" "+itoa(pct)+"%")
+	return fillStyle.Render(strings.Repeat("█", filled)) + StyleDim.Render(strings.Repeat("░", width-filled))
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
+func ProgressBar(pct, width int) string {
+	return Bar(pct, width, StyleAccent) + StyleMuted.Render(fmt.Sprintf(" %d%%", clampPct(pct)))
+}
+
+func HPBar(hp, maxHP, width int) string {
+	if maxHP <= 0 {
+		maxHP = 100
 	}
-	s := ""
-	for n > 0 {
-		s = string(rune('0'+n%10)) + s
-		n /= 10
+	pct := hp * 100 / maxHP
+	st := StyleSuccess
+	if pct <= 30 {
+		st = StyleDanger
+	} else if pct <= 65 {
+		st = StyleWarning
 	}
-	return s
+	return Bar(pct, width, st)
+}
+
+func BossHPBar(bossHPPct, width int) string {
+	if bossHPPct <= 0 {
+		return StyleSuccess.Render(strings.Repeat("░", width) + " DEFEATED")
+	}
+	return StyleDanger.Render(strings.Repeat("▓", bossHPPct*width/100)) +
+		StyleDim.Render(strings.Repeat("░", width-(bossHPPct*width/100))) +
+		StyleDanger.Render(fmt.Sprintf(" %d%% HP", bossHPPct))
+}
+
+func Truncate(s string, maxLen int) string {
+	if maxLen <= 1 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxLen {
+		return s
+	}
+	if maxLen <= 3 {
+		return string(runes[:maxLen])
+	}
+	return string(runes[:maxLen-1]) + "…"
+}
+
+func clampPct(p int) int {
+	if p < 0 {
+		return 0
+	}
+	if p > 100 {
+		return 100
+	}
+	return p
 }

@@ -17,6 +17,7 @@ type Goal struct {
 	Target       *float64 `json:"target,omitempty"`
 	CategoryID   *int64   `json:"category_id,omitempty"`
 	WorkspaceID  *int64   `json:"workspace_id,omitempty"`
+	WeeklyHours  float64  `json:"weekly_hours"`
 	CategoryName string   `json:"category_name,omitempty"`
 	ContentJSON  string   `json:"content_json,omitempty"`
 	Tags         []Tag    `json:"tags,omitempty"`

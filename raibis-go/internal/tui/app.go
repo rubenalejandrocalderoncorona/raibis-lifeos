@@ -2,317 +2,658 @@ package tui
 
 import (
 	"fmt"
+	"math"
+	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/raibis/raibis-go/internal/domain"
+	"github.com/raibis/raibis-go/internal/harness"
 	"github.com/raibis/raibis-go/internal/service"
-	st "github.com/raibis/raibis-go/internal/tui/styles"
+	"github.com/raibis/raibis-go/internal/storage"
 	"github.com/raibis/raibis-go/internal/tui/overlay"
-	"github.com/raibis/raibis-go/internal/tui/views"
+	st "github.com/raibis/raibis-go/internal/tui/styles"
+	"github.com/raibis/raibis-go/internal/vault"
 )
-
-// ── Messages ──────────────────────────────────────────────────────────────────
-
-type loadedMsg struct {
-	tasks    []*domain.Task
-	goals    []*domain.Goal
-	projects []*domain.Project
-	err      error
-}
-
-type errMsg struct{ err error }
-
-// ── View indices ──────────────────────────────────────────────────────────────
 
 const (
-	viewDashboard = iota
-	viewKanban
-	viewGoals
-	viewProjects
-	viewSprint
-	viewResources
-	viewCount
+	tabDeck = iota
+	tabQuests
+	tabSprints
+	tabCampaigns
+	tabRituals
+	tabCharacter
+	tabSanctuary
+	tabCodex
+	tabCount
 )
 
-var viewNames = [viewCount]string{
-	"Dashboard", "Kanban", "Goals", "Projects", "Sprint", "Resources",
+var tabNames = [tabCount]string{
+	"Command Deck",
+	"Quests & Kanban",
+	"Sprints",
+	"Campaigns & Arcs",
+	"Rituals",
+	"Character",
+	"Sanctuary",
+	"Codex",
 }
 
-// ── View interface ────────────────────────────────────────────────────────────
+type tickSecondMsg time.Time
 
-type dataView interface {
-	tea.Model
-	SetData(tasks []*domain.Task, goals []*domain.Goal, projects []*domain.Project) dataView
-	SetSize(w, h int) dataView
-}
-
-// ── Wrapper to satisfy dataView interface ─────────────────────────────────────
-
-type dashWrapper struct{ v views.Dashboard }
-
-func (w dashWrapper) Init() tea.Cmd { return w.v.Init() }
-func (w dashWrapper) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m, c := w.v.Update(msg)
-	w.v = m.(views.Dashboard)
-	return w, c
-}
-func (w dashWrapper) View() string { return w.v.View() }
-func (w dashWrapper) SetData(t []*domain.Task, g []*domain.Goal, p []*domain.Project) dataView {
-	w.v = w.v.SetData(t, g, p)
-	return w
-}
-func (w dashWrapper) SetSize(width, h int) dataView { w.v = w.v.SetSize(width, h); return w }
-
-type kanbanWrapper struct{ v views.Kanban }
-
-func (w kanbanWrapper) Init() tea.Cmd { return w.v.Init() }
-func (w kanbanWrapper) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m, c := w.v.Update(msg)
-	w.v = m.(views.Kanban)
-	return w, c
-}
-func (w kanbanWrapper) View() string { return w.v.View() }
-func (w kanbanWrapper) SetData(t []*domain.Task, g []*domain.Goal, p []*domain.Project) dataView {
-	w.v = w.v.SetData(t, g, p)
-	return w
-}
-func (w kanbanWrapper) SetSize(width, h int) dataView { w.v = w.v.SetSize(width, h); return w }
-
-type goalsWrapper struct{ v views.Goals }
-
-func (w goalsWrapper) Init() tea.Cmd { return w.v.Init() }
-func (w goalsWrapper) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m, c := w.v.Update(msg)
-	w.v = m.(views.Goals)
-	return w, c
-}
-func (w goalsWrapper) View() string { return w.v.View() }
-func (w goalsWrapper) SetData(t []*domain.Task, g []*domain.Goal, p []*domain.Project) dataView {
-	w.v = w.v.SetData(t, g, p)
-	return w
-}
-func (w goalsWrapper) SetSize(width, h int) dataView { w.v = w.v.SetSize(width, h); return w }
-
-type projectsWrapper struct{ v views.Projects }
-
-func (w projectsWrapper) Init() tea.Cmd { return w.v.Init() }
-func (w projectsWrapper) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m, c := w.v.Update(msg)
-	w.v = m.(views.Projects)
-	return w, c
-}
-func (w projectsWrapper) View() string { return w.v.View() }
-func (w projectsWrapper) SetData(t []*domain.Task, g []*domain.Goal, p []*domain.Project) dataView {
-	w.v = w.v.SetData(t, g, p)
-	return w
-}
-func (w projectsWrapper) SetSize(width, h int) dataView { w.v = w.v.SetSize(width, h); return w }
-
-type sprintWrapper struct{ v views.SprintView }
-
-func (w sprintWrapper) Init() tea.Cmd { return w.v.Init() }
-func (w sprintWrapper) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m, c := w.v.Update(msg)
-	w.v = m.(views.SprintView)
-	return w, c
-}
-func (w sprintWrapper) View() string { return w.v.View() }
-func (w sprintWrapper) SetData(t []*domain.Task, g []*domain.Goal, p []*domain.Project) dataView {
-	w.v = w.v.SetData(t, g, p)
-	return w
-}
-func (w sprintWrapper) SetSize(width, h int) dataView { w.v = w.v.SetSize(width, h); return w }
-
-type resourcesWrapper struct{ v views.ResourcesView }
-
-func (w resourcesWrapper) Init() tea.Cmd { return w.v.Init() }
-func (w resourcesWrapper) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m, c := w.v.Update(msg)
-	w.v = m.(views.ResourcesView)
-	return w, c
-}
-func (w resourcesWrapper) View() string { return w.v.View() }
-func (w resourcesWrapper) SetData(t []*domain.Task, g []*domain.Goal, p []*domain.Project) dataView {
-	w.v = w.v.SetData(t, g, p)
-	return w
-}
-func (w resourcesWrapper) SetSize(width, h int) dataView { w.v = w.v.SetSize(width, h); return w }
-
-// ── Root App Model ────────────────────────────────────────────────────────────
-
-// App is the root Bubble Tea model.
-type App struct {
-	svc         service.TaskService
-	views       [viewCount]dataView
-	currentView int
-	capture     overlay.Model
-	width       int
-	height      int
-	statusMsg   string
+type fullStateMsg struct {
+	hud         *domain.CharacterHUD
+	tasks       []*domain.Task
+	goals       []*domain.Goal
+	projects    []*domain.Project
+	sprints     []*domain.Sprint
+	habits      []*domain.Habit
+	dataVersion int64
+	external    bool
 	err         error
-
-	// cached data
-	tasks    []*domain.Task
-	goals    []*domain.Goal
-	projects []*domain.Project
 }
 
-// New creates a new App backed by the given TaskService.
-func New(svc service.TaskService) *App {
-	a := &App{
-		svc:     svc,
-		capture: overlay.New(),
+// App is the root Raibis LifeGame RPG Bubble Tea model.
+type App struct {
+	store    storage.Storage
+	svc      service.TaskService
+	habitSvc *service.HabitService
+	rpg      *service.RPGService
+	vlt      *vault.Vault
+	harness  harness.Harness
+	dbPath   string
+
+	width      int
+	height     int
+	currentTab int
+	err        error
+
+	// Live HUD & Cached Entities
+	hud               *domain.CharacterHUD
+	allTasks          []*domain.Task
+	goals             []*domain.Goal
+	projects          []*domain.Project
+	sprints           []*domain.Sprint
+	habits            []*domain.Habit
+	lastDataVersion   int64
+	activeWorkspaceID *int64
+
+	// Overlays & Modals
+	capture        overlay.Model
+	form           FormModal
+	copilot        CoPilotDrawer
+	filterActive   bool
+	filterInput    textinput.Model
+	filterQuery    string
+	showHelp       bool
+	sprintClearRes *domain.SprintClearResult
+
+	// Floating Toast Banner & Smooth Pixel Animation Clock
+	toastMsg string
+	toastTTL int
+	pulseBit bool
+	animTick int
+
+	// Live Pomodoro State
+	pomoRunning     bool
+	pomoSecondsLeft int
+	pomoTaskID      *int64
+	pomoTaskTitle   string
+
+	// Per-Tab Cursors & Sub-States
+	deckPane        int
+	deckTaskIdx     int
+	deckHabitIdx    int
+	questKanbanMode bool
+	questSprintOnly bool
+	questProjectIdx int
+	questIdx        int
+	kanbanCol       int
+	kanbanRow       [5]int
+	sprintPane      int
+	sprintIdx       int
+	sprintTaskIdx   int
+	campaignPane    int
+	projectIdx      int
+	goalIdx         int
+	habitIdx        int
+	charSubMode     int
+	charAttrIdx     int
+	creatorRowIdx   int
+	expandedAttrs   map[int64]bool
+	wardrobeSlotIdx int
+	profileIdx      int
+	sancSubTab      int
+	shopIdx         int
+	rewardIdx       int
+	themeIdx        int
+	codexSubTab     int
+	codexIdx        int
+	customTypeIdx   int
+}
+
+// NewGame constructs the full Raibis LifeGame TUI backed by SQLite WAL, Vault, and any Agent Harness.
+func NewGame(store storage.Storage, vlt *vault.Vault, dbPath, harnessFlag string) *App {
+	fi := textinput.New()
+	fi.Placeholder = "Fuzzy filter quests..."
+	fi.CharLimit = 100
+	fi.Width = 40
+
+	h := harness.Resolve(harnessFlag, store)
+	rpg := service.NewRPGService(store)
+
+	// Apply saved character theme immediately on boot
+	if ch, err := store.GetCharacterState(); err == nil && ch != nil && ch.ActiveTheme != "" {
+		st.ApplyTheme(ch.ActiveTheme)
 	}
-	a.views[viewDashboard] = dashWrapper{v: views.NewDashboard()}
-	a.views[viewKanban] = kanbanWrapper{v: views.NewKanban()}
-	a.views[viewGoals] = goalsWrapper{v: views.NewGoals()}
-	a.views[viewProjects] = projectsWrapper{v: views.NewProjects()}
-	a.views[viewSprint] = sprintWrapper{v: views.NewSprintView()}
-	a.views[viewResources] = resourcesWrapper{v: views.NewResourcesView()}
-	return a
+
+	return &App{
+		store:         store,
+		svc:           service.New(store),
+		habitSvc:      service.NewHabitService(store),
+		rpg:           rpg,
+		vlt:           vlt,
+		harness:       h,
+		dbPath:        dbPath,
+		width:         110,
+		height:        34,
+		capture:       overlay.New(),
+		copilot:       NewCoPilotDrawer(),
+		filterInput:   fi,
+		expandedAttrs: make(map[int64]bool),
+	}
+}
+
+// New preserves compatibility with callers passing only a TaskService.
+func New(svc service.TaskService) *App {
+	return &App{
+		svc:           svc,
+		width:         110,
+		height:        34,
+		capture:       overlay.New(),
+		copilot:       NewCoPilotDrawer(),
+		expandedAttrs: make(map[int64]bool),
+	}
 }
 
 func (a *App) Init() tea.Cmd {
-	return a.loadData()
+	return tea.Batch(a.reloadAllCmd(), a.tickCmd())
 }
 
-func (a *App) loadData() tea.Cmd {
+func (a *App) tickCmd() tea.Cmd {
+	return tea.Tick(250*time.Millisecond, func(t time.Time) tea.Msg {
+		return tickSecondMsg(t)
+	})
+}
+
+func (a *App) reloadAllCmd() tea.Cmd {
+	return a.loadStateCmd(false)
+}
+
+func (a *App) loadStateCmd(external bool) tea.Cmd {
 	return func() tea.Msg {
-		tasks, err := a.svc.List(domain.TaskFilter{TopLevelOnly: true})
-		if err != nil {
-			return errMsg{err}
+		if a.store == nil {
+			tasks, err := a.svc.List(domain.TaskFilter{})
+			goals, _ := a.svc.Goals()
+			projs, _ := a.svc.Projects()
+			return fullStateMsg{tasks: tasks, goals: goals, projects: projs, err: err}
 		}
-		goals, err := a.svc.Goals()
+		dv, _ := a.store.GetDataVersion()
+		hud, err := a.rpg.GetHUD()
 		if err != nil {
-			return errMsg{err}
+			return fullStateMsg{err: err}
 		}
-		projects, err := a.svc.Projects()
-		if err != nil {
-			return errMsg{err}
+		tasks, _ := a.store.ListTasks(domain.TaskFilter{})
+		for _, t := range tasks {
+			t.Tags, _ = a.store.GetEntityTags("task", t.ID)
 		}
-		return loadedMsg{tasks: tasks, goals: goals, projects: projects}
+		goals, _ := a.store.ListGoals("")
+		projs, _ := a.store.ListProjects("")
+		sprints, _ := a.store.ListAllSprints()
+		habits, _ := a.habitSvc.ListWithStats()
+
+		return fullStateMsg{
+			hud:         hud,
+			tasks:       tasks,
+			goals:       goals,
+			projects:    projs,
+			sprints:     sprints,
+			habits:      habits,
+			dataVersion: dv,
+			external:    external,
+		}
 	}
 }
 
+func (a *App) showToast(msg string) {
+	a.toastMsg = msg
+	a.toastTTL = 6
+}
+
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Handle capture overlay first — it intercepts key input when visible.
+	// 1. Async messages always processed regardless of active modal
+	switch m := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.width = m.Width
+		a.height = m.Height
+		a.capture = a.capture.SetWidth(maxIntVal(40, m.Width-6))
+		return a, nil
+
+	case fullStateMsg:
+		if m.err != nil {
+			a.err = m.err
+			return a, nil
+		}
+		// Detect external XP / Token / Quest changes from Agent Harness (Hermes / MCP / CLI)
+		if m.external && a.hud != nil && m.hud != nil && a.hud.Character != nil && m.hud.Character != nil {
+			xpDiff := m.hud.Character.TotalXP - a.hud.Character.TotalXP
+			tokDiff := m.hud.Character.SovereignTokens - a.hud.Character.SovereignTokens
+			mpDiff := m.hud.Character.MasteryPoints - a.hud.Character.MasteryPoints
+			switch {
+			case xpDiff > 0 && tokDiff > 0:
+				a.showToast(fmt.Sprintf("⚡ %s Sync: +%d XP  +%.2f MP  +%d ◈!", a.harness.DisplayName(), xpDiff, mpDiff, tokDiff))
+			case xpDiff > 0:
+				a.showToast(fmt.Sprintf("⚡ %s Sync: +%d XP  +%.2f MP!", a.harness.DisplayName(), xpDiff, mpDiff))
+			case tokDiff != 0:
+				a.showToast(fmt.Sprintf("⚡ %s Sync: %+d ◈ Tokens!", a.harness.DisplayName(), tokDiff))
+			default:
+				a.showToast(fmt.Sprintf("⚡ Quest State Updated via %s", a.harness.DisplayName()))
+			}
+		}
+		a.hud = m.hud
+		a.allTasks = m.tasks
+		a.goals = m.goals
+		a.projects = m.projects
+		a.sprints = m.sprints
+		a.habits = m.habits
+		if m.dataVersion > 0 {
+			a.lastDataVersion = m.dataVersion
+		}
+		if a.hud != nil && a.hud.Character != nil && a.hud.Character.ActiveTheme != "" {
+			st.ApplyTheme(a.hud.Character.ActiveTheme)
+		}
+		return a, nil
+
+	case tickSecondMsg:
+		a.animTick++
+		var cmds []tea.Cmd
+		cmds = append(cmds, a.tickCmd())
+
+		// Run 1-second logic (Pomodoro countdown, Toast TTL, SQLite PRAGMA data_version poll) every 4th 250ms frame
+		if a.animTick%4 == 0 {
+			a.pulseBit = !a.pulseBit
+			if a.toastTTL > 0 {
+				a.toastTTL--
+				if a.toastTTL == 0 {
+					a.toastMsg = ""
+				}
+			}
+
+			// Tick live Pomodoro timer
+			if a.pomoRunning && a.pomoSecondsLeft > 0 {
+				a.pomoSecondsLeft--
+				if a.pomoSecondsLeft <= 0 {
+					a.pomoRunning = false
+					if a.rpg != nil {
+						toast, err := a.rpg.AwardPomodoro(a.pomoTaskID, 25)
+						if err == nil && toast != nil {
+							a.showToast("🍅 25m Focus Complete! " + toast.Summary)
+						}
+						cmds = append(cmds, a.reloadAllCmd())
+					}
+				}
+			}
+
+			// Poll PRAGMA data_version for <1s live cross-process reactivity with Hermes / MCP
+			if a.store != nil {
+				if dv, err := a.store.GetDataVersion(); err == nil && a.lastDataVersion != 0 && dv != a.lastDataVersion {
+					a.lastDataVersion = dv
+					cmds = append(cmds, a.loadStateCmd(true))
+				} else if a.lastDataVersion == 0 {
+					a.lastDataVersion = dv
+				}
+			}
+		}
+		return a, tea.Batch(cmds...)
+
+	case CoPilotReplyMsg:
+		a.copilot.Busy = false
+		if m.Err != nil {
+			a.copilot.Response = "⚠ " + m.Err.Error()
+		} else {
+			a.copilot.Response = m.Reply
+		}
+		return a, a.reloadAllCmd()
+
+	case CoPilotSwitchHarnessMsg:
+		if a.store != nil {
+			_ = a.store.SetSetting("agent_harness", m.NextDriverID)
+		}
+		a.harness = harness.Resolve(m.NextDriverID, a.store)
+		a.showToast(fmt.Sprintf("🤖 Switched Co-Pilot Harness → %s (%s)", a.harness.DisplayName(), a.harness.ID()))
+		return a, nil
+
+	case editorFinishedMsg:
+		if m.err != nil {
+			a.showToast("Editor error: " + m.err.Error())
+		} else {
+			a.showToast("✓ Synced Markdown changes from $EDITOR")
+		}
+		return a, a.reloadAllCmd()
+	}
+
+	// 2. Intercept Overlays & Modals in priority order
+	if a.sprintClearRes != nil {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			if km.String() == "enter" || km.String() == "esc" || km.String() == " " {
+				a.sprintClearRes = nil
+			}
+		}
+		return a, nil
+	}
+
+	if a.showHelp {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			if km.String() == "?" || km.String() == "esc" || km.String() == "q" {
+				a.showHelp = false
+			}
+		}
+		return a, nil
+	}
+
+	if a.form.Visible {
+		var cmd tea.Cmd
+		a.form, cmd = a.form.Update(msg)
+		if sub, ok := msg.(FormSubmitMsg); ok {
+			return a, tea.Batch(cmd, a.handleFormSubmit(sub))
+		}
+		return a, cmd
+	}
+	if sub, ok := msg.(FormSubmitMsg); ok {
+		return a, a.handleFormSubmit(sub)
+	}
+
+	if a.copilot.Visible {
+		var cmd tea.Cmd
+		a.copilot, cmd = a.copilot.Update(msg, a.harness, a.hud, a.dbPath)
+		return a, cmd
+	}
+
 	if a.capture.Visible() {
 		var cmd tea.Cmd
 		a.capture, cmd = a.capture.Update(msg)
-
-		switch msg.(type) {
+		switch m := msg.(type) {
 		case overlay.SubmitMsg:
-			input := msg.(overlay.SubmitMsg).Input
-			_, err := a.svc.QuickCapture(input)
+			created, err := a.svc.QuickCapture(m.Input)
 			if err != nil {
-				a.statusMsg = "Error: " + err.Error()
+				a.showToast("Capture error: " + err.Error())
 			} else {
-				a.statusMsg = "Task captured!"
+				sp := 1
+				if created.StoryPoints != nil {
+					sp = *created.StoryPoints
+				}
+				a.showToast(fmt.Sprintf("Captured Quest #%d (%d SP): %s", created.ID, sp, created.Title))
 			}
-			return a, tea.Batch(cmd, a.loadData())
-		case overlay.DismissMsg:
-			a.statusMsg = ""
+			return a, tea.Batch(cmd, a.reloadAllCmd())
 		}
 		return a, cmd
 	}
 
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		a.width = msg.Width
-		a.height = msg.Height
-		for i := range a.views {
-			a.views[i] = a.views[i].SetSize(msg.Width, msg.Height-4)
+	if a.filterActive {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			switch km.String() {
+			case "enter", "esc":
+				if km.String() == "esc" {
+					a.filterQuery = ""
+					a.filterInput.SetValue("")
+				} else {
+					a.filterQuery = a.filterInput.Value()
+				}
+				a.filterActive = false
+				a.filterInput.Blur()
+				return a, nil
+			}
 		}
-		a.capture = a.capture.SetWidth(msg.Width - 4)
+		var cmd tea.Cmd
+		a.filterInput, cmd = a.filterInput.Update(msg)
+		a.filterQuery = a.filterInput.Value()
+		return a, cmd
+	}
 
-	case loadedMsg:
-		if msg.err != nil {
-			a.err = msg.err
-			return a, nil
-		}
-		a.tasks = msg.tasks
-		a.goals = msg.goals
-		a.projects = msg.projects
-		for i := range a.views {
-			a.views[i] = a.views[i].SetData(a.tasks, a.goals, a.projects)
-		}
-
-	case errMsg:
-		a.err = msg.err
-		return a, nil
-
-	case tea.KeyMsg:
+	// 3. Global Keybindings
+	if km, ok := msg.(tea.KeyMsg); ok {
 		switch {
-		case key.Matches(msg, Keys.Quit):
+		case key.Matches(km, Keys.Quit):
 			return a, tea.Quit
-		case key.Matches(msg, Keys.Capture):
+		case key.Matches(km, Keys.CoPilot):
+			a.copilot = a.copilot.Toggle()
+			return a, nil
+		case key.Matches(km, Keys.Help):
+			a.showHelp = true
+			return a, nil
+		case key.Matches(km, Keys.Capture):
 			a.capture = a.capture.Open()
 			return a, nil
-		case key.Matches(msg, Keys.View1):
-			a.currentView = viewDashboard
-		case key.Matches(msg, Keys.View2):
-			a.currentView = viewKanban
-		case key.Matches(msg, Keys.View3):
-			a.currentView = viewGoals
-		case key.Matches(msg, Keys.View4):
-			a.currentView = viewProjects
-		case key.Matches(msg, Keys.View5):
-			a.currentView = viewSprint
-		case key.Matches(msg, Keys.View6):
-			a.currentView = viewResources
+		case key.Matches(km, Keys.Filter):
+			a.filterActive = true
+			a.filterInput.Focus()
+			return a, nil
+		case key.Matches(km, Keys.TabNext):
+			a.currentTab = (a.currentTab + 1) % tabCount
+			return a, nil
+		case key.Matches(km, Keys.TabPrev):
+			a.currentTab = (a.currentTab - 1 + tabCount) % tabCount
+			return a, nil
+		case key.Matches(km, Keys.View1):
+			a.currentTab = tabDeck
+			return a, nil
+		case key.Matches(km, Keys.View2):
+			a.currentTab = tabQuests
+			return a, nil
+		case key.Matches(km, Keys.View3):
+			a.currentTab = tabSprints
+			return a, nil
+		case key.Matches(km, Keys.View4):
+			a.currentTab = tabCampaigns
+			return a, nil
+		case key.Matches(km, Keys.View5):
+			a.currentTab = tabRituals
+			return a, nil
+		case key.Matches(km, Keys.View6):
+			a.currentTab = tabCharacter
+			return a, nil
+		case key.Matches(km, Keys.View7):
+			a.currentTab = tabSanctuary
+			return a, nil
+		case key.Matches(km, Keys.View8):
+			a.currentTab = tabCodex
+			return a, nil
 		default:
-			// Delegate to current view
-			var cmd tea.Cmd
-			a.views[a.currentView], cmd = func() (dataView, tea.Cmd) {
-				m, c := a.views[a.currentView].Update(msg)
-				return m.(dataView), c
-			}()
-			return a, cmd
+			return a.handleTabKey(km)
 		}
 	}
 
 	return a, nil
 }
 
-func (a *App) View() string {
-	if a.err != nil {
-		return st.StyleDanger.Render("Error: " + a.err.Error()) + "\n\nPress q to quit."
+// ── Persistent 3-Line Top Game HUD & View Composition ─────────────────────────
+
+func (a *App) renderPersistentHUD() string {
+	if a.hud == nil || a.hud.Character == nil {
+		return st.StyleHeader.Render("⚔ RAIBIS LIFEGAME TUI — Initializing SQLite WAL Engine...")
+	}
+	ch := a.hud.Character
+	tier := a.hud.Tier
+
+	xpPct := 0.0
+	if ch.NextLevelXP > 0 {
+		xpPct = float64(ch.CurrentLevelXP) * 100.0 / float64(ch.NextLevelXP)
+	}
+	hpPct := float64(ch.HP) * 100.0 / float64(maxIntVal(1, ch.MaxHP))
+	hpCol := st.ColSuccess
+	if hpPct <= 30 {
+		hpCol = st.ColDanger
+	} else if hpPct <= 65 {
+		hpCol = st.ColWarning
 	}
 
-	// ── Tab bar
-	var tabs []string
-	for i, name := range viewNames {
-		label := fmt.Sprintf(" %d %s ", i+1, name)
-		if i == a.currentView {
-			tabs = append(tabs, st.StyleActiveBorder.Copy().
-				BorderBottom(false).
-				Foreground(st.ColAccent).
-				Render(label))
+	stars := ""
+	if ch.PrestigeStars > 0 {
+		stars = " " + strings.Repeat("★", ch.PrestigeStars)
+	}
+
+	// Line 1: PICO-8 Operator Capsule | Smooth XP Bar | Smooth HP Bar | 5-Year Mastery | Sovereign Tokens
+	line1Parts := []string{
+		st.Pill(fmt.Sprintf("%s %s%s", tier.BadgeSymbol, ch.CharacterName, stars), st.ColGold, lipgloss.Color("#120824")),
+		fmt.Sprintf("LV.%-2d %s %s", ch.Level, st.SmoothBar(xpPct, 9, st.ColAccent), st.StyleMuted.Render(fmt.Sprintf("%d/%d", ch.CurrentLevelXP, ch.NextLevelXP))),
+		fmt.Sprintf("HP %s %s", st.SmoothBar(hpPct, 7, hpCol), st.StyleBold.Render(fmt.Sprintf("%d", ch.HP))),
+		st.Pill(fmt.Sprintf("◈ %.1f/1825 MP", ch.MasteryPoints), st.ColCard, st.ColAccent),
+		st.Pill(fmt.Sprintf("◈ %d", ch.SovereignTokens), st.ColCard, st.ColGold),
+	}
+	line1 := strings.Join(line1Parts, "  ")
+
+	// Line 2: Active Buff / Burnout | Daily MP Pacing | Weekly Goal Capacity | Live Pomodoro | Co-Pilot Harness
+	buffText := st.Pill(fmt.Sprintf("⚡ %.2fx XP", a.hud.EffectiveXPMult), st.ColCard, st.ColMuted)
+	flowOverdrive := false
+	if ch.BurnoutActive || ch.HP <= 0 {
+		buffText = st.Pill("🔥 BURNOUT 0.85x", st.ColDanger, lipgloss.Color("#fff1e8"))
+	} else if len(a.hud.ActiveBuffs) > 0 {
+		b := a.hud.ActiveBuffs[0]
+		remDays := int(math.Ceil(time.Until(b.ExpiresAt).Hours() / 24.0))
+		if remDays < 1 {
+			remDays = 1
+		}
+		if b.Name == "FLOW OVERDRIVE" {
+			flowOverdrive = true
+			glyph := "✦"
+			if a.pulseBit {
+				glyph = "⚡"
+			}
+			buffText = st.Pill(fmt.Sprintf("%s %s %.2fx (%dd)", glyph, b.Name, b.XPMultiplier, remDays), st.ColGold, lipgloss.Color("#120824"))
 		} else {
-			tabs = append(tabs, st.StyleDim.Render(label))
+			buffText = st.Pill(fmt.Sprintf("⚡ %s %.2fx (%dd)", b.Name, b.XPMultiplier, remDays), st.ColSuccess, lipgloss.Color("#071a0e"))
 		}
 	}
-	tabBar := lipgloss.JoinHorizontal(lipgloss.Top, tabs...)
 
-	// ── Main content
-	content := a.views[a.currentView].View()
-
-	// ── Status / help bar
-	help := st.StyleDim.Render("1-6: switch  j/k: nav  space/:: capture  q: quit")
-	if a.statusMsg != "" {
-		help = st.StyleSuccess.Render("✓ " + a.statusMsg)
+	pomoText := st.StyleDim.Render("🍅 [p] Focus")
+	if a.pomoRunning || a.pomoSecondsLeft > 0 {
+		mm := a.pomoSecondsLeft / 60
+		ss := a.pomoSecondsLeft % 60
+		stateIcon := "⏸"
+		if a.pomoRunning {
+			stateIcon = "🍅"
+		}
+		pomoText = st.Pill(fmt.Sprintf("%s %02d:%02d %s", stateIcon, mm, ss, st.Truncate(a.pomoTaskTitle, 14)), st.ColWarning, lipgloss.Color("#120824"))
 	}
 
-	// ── Capture overlay (rendered at bottom if visible)
-	captureView := a.capture.View()
-
-	main := tabBar + "\n" + content
-	if captureView != "" {
-		main += "\n" + captureView
+	capCol := st.StyleMuted
+	if a.hud.WeeklyCapacity.Overloaded {
+		capCol = st.StyleDanger
 	}
-	main += "\n" + help
+	capText := capCol.Render(fmt.Sprintf("Load %.1f/%.0fh", a.hud.WeeklyCapacity.GoalHoursCommitted, a.hud.WeeklyCapacity.GoalBudgetCap))
+	dailyMP := st.StyleMuted.Render(fmt.Sprintf("Today %.2f/%.2f MP", a.hud.EarnedMPToday, a.hud.DailyMPCap))
 
-	return main
+	harnessName := "Hermes"
+	if a.harness != nil {
+		harnessName = a.harness.DisplayName()
+	}
+	copilotBadge := st.Pill(fmt.Sprintf("🤖 %s ^H", harnessName), st.ColCard, st.ColAccent)
+
+	line2 := strings.Join([]string{buffText, dailyMP, capText, pomoText, copilotBadge}, "  ")
+
+	return st.TitledPanel(
+		fmt.Sprintf("🚀 RAIBIS LIFEGAME · TIER %s %s", tier.Roman, strings.ToUpper(tier.Title)),
+		fmt.Sprintf("SEASON %d", ch.Season),
+		line1+"\n"+line2,
+		maxIntVal(64, a.width-2),
+		true,
+		flowOverdrive,
+	)
+}
+
+func (a *App) renderTabBar() string {
+	var tabs []string
+	compact := a.width < 116
+	shortNames := [tabCount]string{"Deck", "Quests", "Sprints", "Bosses", "Rituals", "Character", "Citadel", "Codex"}
+	for i := 0; i < tabCount; i++ {
+		nm := tabNames[i]
+		if compact {
+			nm = shortNames[i]
+		}
+		lbl := fmt.Sprintf("%d·%s", i+1, nm)
+		if i == a.currentTab {
+			tabs = append(tabs, st.Pill("▶ "+lbl, st.ColAccent, lipgloss.Color("#071224")))
+		} else {
+			tabs = append(tabs, st.Pill(lbl, st.ColCard, st.ColMuted))
+		}
+		if i < tabCount-1 {
+			tabs = append(tabs, " ")
+		}
+	}
+	bar := lipgloss.JoinHorizontal(lipgloss.Top, tabs...)
+	if a.toastMsg != "" {
+		toast := "  " + st.Pill("★ "+a.toastMsg, st.ColGold, lipgloss.Color("#120824"))
+		return bar + toast
+	}
+	return bar
+}
+
+func (a *App) View() string {
+	if a.err != nil {
+		return st.StyleDanger.Render("Fatal Error: "+a.err.Error()) + "\n\nPress q to quit."
+	}
+
+	hudView := a.renderPersistentHUD()
+	tabBar := a.renderTabBar()
+
+	bodyH := maxIntVal(14, a.height-9)
+	var content string
+	switch a.currentTab {
+	case tabDeck:
+		content = a.renderCommandDeck(a.width, bodyH)
+	case tabQuests:
+		content = a.renderQuestsAndKanban(a.width, bodyH)
+	case tabSprints:
+		content = a.renderSprintsView(a.width, bodyH)
+	case tabCampaigns:
+		content = a.renderCampaignsAndArcs(a.width, bodyH)
+	case tabRituals:
+		content = a.renderRitualsView(a.width, bodyH)
+	case tabCharacter:
+		content = a.renderCharacterView(a.width, bodyH)
+	case tabSanctuary:
+		content = a.renderSanctuaryView(a.width, bodyH)
+	case tabCodex:
+		content = a.renderCodexView(a.width, bodyH)
+	}
+
+	// Render active modal/overlay if open
+	if a.sprintClearRes != nil {
+		content = RenderSprintClearModal(a.sprintClearRes, a.width)
+	} else if a.showHelp {
+		content = RenderHelpModal(a.width)
+	} else if a.form.Visible {
+		content = a.form.View()
+	}
+
+	var sections []string
+	sections = append(sections, hudView, tabBar, content)
+
+	if a.filterActive {
+		sections = append(sections, st.StyleActiveBorder.Copy().Padding(0, 1).Render(st.StyleAccent.Render("Filter / ")+a.filterInput.View()))
+	}
+	if cv := a.capture.View(); cv != "" {
+		sections = append(sections, cv)
+	}
+	if a.copilot.Visible {
+		sections = append(sections, a.copilot.View(a.harness, a.width))
+	}
+
+	footer := st.StyleDim.Render("1-8/Tab: Views · Space/:: Quick Capture · Ctrl+H: AI Co-Pilot · /: Filter · ?: Cheat-Sheet · q: Quit")
+	sections = append(sections, footer)
+
+	return strings.Join(sections, "\n")
 }

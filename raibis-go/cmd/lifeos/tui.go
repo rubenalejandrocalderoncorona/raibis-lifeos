@@ -8,14 +8,16 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/raibis/raibis-go/internal/cmdutil"
-	"github.com/raibis/raibis-go/internal/service"
 	"github.com/raibis/raibis-go/internal/storage"
 	"github.com/raibis/raibis-go/internal/tui"
+	"github.com/raibis/raibis-go/internal/vault"
 )
 
 func runTUI(args []string) {
 	fs := flag.NewFlagSet("tui", flag.ExitOnError)
 	dbFlag := fs.String("db", cmdutil.DefaultDBPath(), "SQLite database path")
+	vaultFlag := fs.String("vault", cmdutil.DefaultVaultPath(), "Vault root directory")
+	harnessFlag := fs.String("harness", "", "AI Agent Harness (default: hermes; supports claude, codex, gemini, opencode, custom)")
 	fs.Parse(args) //nolint:errcheck — ExitOnError handles it
 
 	store, err := storage.Open(*dbFlag)
@@ -25,9 +27,10 @@ func runTUI(args []string) {
 	}
 	defer store.Close()
 
-	svc := service.New(store)
+	vlt, _ := vault.New(*vaultFlag)
+
 	p := tea.NewProgram(
-		tui.New(svc),
+		tui.NewGame(store, vlt, *dbFlag, *harnessFlag),
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)

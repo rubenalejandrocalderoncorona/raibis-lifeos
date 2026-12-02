@@ -7,8 +7,10 @@ type Status string
 
 const (
 	// Task statuses
+	StatusBacklog    Status = "backlog"
 	StatusTodo       Status = "todo"
 	StatusInProgress Status = "in_progress"
+	StatusReview     Status = "review"
 	StatusBlocked    Status = "blocked"
 	StatusDone       Status = "done"
 	// Goal / Project statuses
@@ -22,7 +24,7 @@ const (
 
 func (s Status) Valid() bool {
 	switch s {
-	case StatusTodo, StatusInProgress, StatusBlocked, StatusDone,
+	case StatusBacklog, StatusTodo, StatusInProgress, StatusReview, StatusBlocked, StatusDone,
 		StatusActive, StatusCompleted, StatusArchived, StatusOnHold, StatusPlanned:
 		return true
 	}

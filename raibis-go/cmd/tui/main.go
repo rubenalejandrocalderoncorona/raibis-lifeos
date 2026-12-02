@@ -7,9 +7,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/raibis/raibis-go/internal/cmdutil"
-	"github.com/raibis/raibis-go/internal/service"
 	"github.com/raibis/raibis-go/internal/storage"
 	"github.com/raibis/raibis-go/internal/tui"
+	"github.com/raibis/raibis-go/internal/vault"
 )
 
 func main() {
@@ -21,10 +21,10 @@ func main() {
 	}
 	defer store.Close()
 
-	svc := service.New(store)
+	vlt, _ := vault.New(cmdutil.DefaultVaultPath())
 
 	p := tea.NewProgram(
-		tui.New(svc),
+		tui.NewGame(store, vlt, dbPath, ""),
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)

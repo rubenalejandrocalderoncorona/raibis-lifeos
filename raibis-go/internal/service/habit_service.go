@@ -12,8 +12,9 @@ import (
 // For habits of type "learning", it validates that the provided reference_id
 // maps to a real StudyTrack objective before persisting.
 type HabitService struct {
-	store  storage.Storage
-	stc    *studyTrackClient
+	store storage.Storage
+	stc   *studyTrackClient
+	rpg   *RPGService
 }
 
 // NewHabitService constructs a HabitService backed by the given storage.
@@ -21,6 +22,7 @@ func NewHabitService(store storage.Storage) *HabitService {
 	return &HabitService{
 		store: store,
 		stc:   newStudyTrackClient(),
+		rpg:   NewRPGService(store),
 	}
 }
 
@@ -94,14 +96,15 @@ func (s *HabitService) Delete(id int64) error {
 	return s.store.DeleteHabit(id)
 }
 
-// LogCompletion records a habit completion for the given date (YYYY-MM-DD).
+// LogCompletion records a habit completion for the given date (YYYY-MM-DD) and awards RPG XP/MP.
 func (s *HabitService) LogCompletion(habitID int64, date string) error {
-	return s.store.LogHabitCompletion(habitID, date)
+	_, err := s.rpg.AwardHabitCompletion(habitID, date)
+	return err
 }
 
-// RemoveCompletion removes a habit completion for the given date.
+// RemoveCompletion removes a habit completion for the given date and reverses RPG XP/MP.
 func (s *HabitService) RemoveCompletion(habitID int64, date string) error {
-	return s.store.RemoveHabitCompletion(habitID, date)
+	return s.rpg.RevokeHabitCompletion(habitID, date)
 }
 
 // GetCompletions returns completion dates for a habit in [from, to].

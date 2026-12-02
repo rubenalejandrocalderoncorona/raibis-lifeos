@@ -58,7 +58,13 @@ func (s *sqliteStorage) GetHabitStreak(habitID int64) (streak int, doneToday boo
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	today := time.Now().UTC().Format("2006-01-02")
+	now := time.Now().Local()
+	today := now.Format("2006-01-02")
+
+	var cadenceType string
+	var targetPerWeek int
+	_ = s.db.QueryRow(`SELECT COALESCE(cadence_type,'daily'), COALESCE(target_per_week,7) FROM habits WHERE id = ?`, habitID).
+		Scan(&cadenceType, &targetPerWeek)
 
 	rows, qErr := s.db.Query(
 		`SELECT date FROM habit_completions WHERE habit_id = ? ORDER BY date DESC`,
@@ -88,8 +94,36 @@ func (s *sqliteStorage) GetHabitStreak(habitID int64) (streak int, doneToday boo
 
 	doneToday = dateSet[today]
 
-	// Count consecutive days backwards from today
-	cursor := time.Now().UTC()
+	if cadenceType == "weekly" && targetPerWeek > 0 && targetPerWeek < 7 {
+		// For weekly quota habits, count consecutive ISO weeks meeting quota
+		// (plus current week's completions if not yet missed).
+		weekStart := startOfISOWeek(now)
+		curCount := countDatesInRange(dateSet, weekStart, 7)
+		if curCount >= targetPerWeek {
+			streak += curCount
+		} else {
+			streak += curCount
+		}
+		cursorWeek := weekStart.AddDate(0, 0, -7)
+		for i := 0; i < 260; i++ {
+			cnt := countDatesInRange(dateSet, cursorWeek, 7)
+			if cnt < targetPerWeek {
+				break
+			}
+			streak += cnt
+			cursorWeek = cursorWeek.AddDate(0, 0, -7)
+		}
+		return streak, doneToday, nil
+	}
+
+	// Count consecutive days backwards from today (or from yesterday if today isn't done yet!)
+	cursor := now
+	if !doneToday {
+		yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
+		if dateSet[yesterday] {
+			cursor = now.AddDate(0, 0, -1)
+		}
+	}
 	for {
 		ds := cursor.Format("2006-01-02")
 		if !dateSet[ds] {
@@ -101,16 +135,64 @@ func (s *sqliteStorage) GetHabitStreak(habitID int64) (streak int, doneToday boo
 	return streak, doneToday, nil
 }
 
+func startOfISOWeek(t time.Time) time.Time {
+	wd := int(t.Weekday())
+	if wd == 0 {
+		wd = 7 // Sunday = 7
+	}
+	d := t.AddDate(0, 0, -(wd - 1))
+	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, t.Location())
+}
+
+func countDatesInRange(dateSet map[string]bool, start time.Time, days int) int {
+	c := 0
+	for i := 0; i < days; i++ {
+		if dateSet[start.AddDate(0, 0, i).Format("2006-01-02")] {
+			c++
+		}
+	}
+	return c
+}
+
 // ── SQLite implementation for Habits ─────────────────────────────────────────
+
+const habitSelectCols = `
+SELECT h.id, h.title, h.type, h.reference_id, h.created_at, h.workspace_id,
+       COALESCE(h.cadence_type, 'daily'), COALESCE(h.target_per_week, 7),
+       COALESCE(h.max_gap_days, 0), h.skill_id, COALESCE(h.is_deep_session, 0),
+       COALESCE(ds.at_risk, 0), COALESCE(ds.consecutive_misses, 0),
+       COALESCE(sk.name, '')
+FROM habits h
+LEFT JOIN rpg_habit_decay_state ds ON ds.habit_id = h.id
+LEFT JOIN rpg_skills sk ON sk.id = h.skill_id`
 
 // CreateHabit inserts a new Habit and returns its generated ID.
 func (s *sqliteStorage) CreateHabit(h *domain.Habit) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	cadence := h.CadenceType
+	if cadence == "" {
+		cadence = "daily"
+	}
+	targetPW := h.TargetPerWeek
+	if targetPW <= 0 {
+		if cadence == "daily" {
+			targetPW = 7
+		} else {
+			targetPW = 3
+		}
+	}
+	deep := 0
+	if h.IsDeepSession {
+		deep = 1
+	}
+
 	res, err := s.db.Exec(
-		`INSERT INTO habits (title, type, reference_id, workspace_id) VALUES (?, ?, ?, ?)`,
+		`INSERT INTO habits (title, type, reference_id, workspace_id, cadence_type, target_per_week, max_gap_days, skill_id, is_deep_session)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		h.Title, string(h.Type), nullableStr(h.ReferenceID), h.WorkspaceID,
+		cadence, targetPW, h.MaxGapDays, h.SkillID, deep,
 	)
 	if err != nil {
 		return 0, err
@@ -121,39 +203,87 @@ func (s *sqliteStorage) CreateHabit(h *domain.Habit) (int64, error) {
 // GetHabit retrieves a single Habit by ID.
 func (s *sqliteStorage) GetHabit(id int64) (*domain.Habit, error) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	row := s.db.QueryRow(
-		`SELECT id, title, type, reference_id, created_at, workspace_id FROM habits WHERE id = ?`, id,
-	)
-	return scanHabit(row)
+	row := s.db.QueryRow(habitSelectCols+` WHERE h.id = ?`, id)
+	h, err := scanHabit(row)
+	s.mu.RUnlock()
+	if err != nil {
+		return nil, err
+	}
+	s.hydrateHabitWindowMetrics(h)
+	return h, nil
 }
 
 // ListHabits returns all habits, newest first.
 func (s *sqliteStorage) ListHabits() ([]*domain.Habit, error) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	rows, err := s.db.Query(
-		`SELECT id, title, type, reference_id, created_at, workspace_id FROM habits ORDER BY created_at DESC`,
-	)
+	rows, err := s.db.Query(habitSelectCols + ` ORDER BY h.created_at DESC`)
 	if err != nil {
+		s.mu.RUnlock()
 		return nil, err
 	}
-	defer rows.Close()
-
 	var out []*domain.Habit
 	for rows.Next() {
-		h, err := scanHabit(rows)
-		if err != nil {
-			return nil, err
+		h, scanErr := scanHabit(rows)
+		if scanErr != nil {
+			rows.Close()
+			s.mu.RUnlock()
+			return nil, scanErr
 		}
 		out = append(out, h)
+	}
+	err = rows.Err()
+	rows.Close()
+	s.mu.RUnlock()
+	if err != nil {
+		return nil, err
 	}
 	if out == nil {
 		out = []*domain.Habit{}
 	}
-	return out, rows.Err()
+	for _, h := range out {
+		s.hydrateHabitWindowMetrics(h)
+	}
+	return out, nil
+}
+
+func (s *sqliteStorage) hydrateHabitWindowMetrics(h *domain.Habit) {
+	now := time.Now().Local()
+	weekStart := startOfISOWeek(now).Format("2006-01-02")
+	today := now.Format("2006-01-02")
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var doneWeek int
+	_ = s.db.QueryRow(
+		`SELECT COUNT(*) FROM habit_completions WHERE habit_id = ? AND date >= ? AND date <= ?`,
+		h.ID, weekStart, today,
+	).Scan(&doneWeek)
+	h.DoneThisWeek = doneWeek
+
+	var lastDate sql.NullString
+	_ = s.db.QueryRow(
+		`SELECT MAX(date) FROM habit_completions WHERE habit_id = ?`,
+		h.ID,
+	).Scan(&lastDate)
+	if lastDate.Valid && lastDate.String != "" {
+		if lt, err := time.ParseInLocation("2006-01-02", lastDate.String, now.Location()); err == nil {
+			todayDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+			diff := int(todayDay.Sub(lt).Hours() / 24)
+			if diff < 0 {
+				diff = 0
+			}
+			h.DaysSinceLast = diff
+		}
+	} else {
+		createdDay := time.Date(h.CreatedAt.Year(), h.CreatedAt.Month(), h.CreatedAt.Day(), 0, 0, 0, 0, now.Location())
+		todayDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		diff := int(todayDay.Sub(createdDay).Hours() / 24)
+		if diff < 0 {
+			diff = 0
+		}
+		h.DaysSinceLast = diff
+	}
 }
 
 // UpdateHabit replaces a Habit's mutable fields.
@@ -161,9 +291,29 @@ func (s *sqliteStorage) UpdateHabit(h *domain.Habit) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	cadence := h.CadenceType
+	if cadence == "" {
+		cadence = "daily"
+	}
+	targetPW := h.TargetPerWeek
+	if targetPW <= 0 {
+		if cadence == "daily" {
+			targetPW = 7
+		} else {
+			targetPW = 3
+		}
+	}
+	deep := 0
+	if h.IsDeepSession {
+		deep = 1
+	}
+
 	_, err := s.db.Exec(
-		`UPDATE habits SET title = ?, type = ?, reference_id = ?, workspace_id = ? WHERE id = ?`,
-		h.Title, string(h.Type), nullableStr(h.ReferenceID), h.WorkspaceID, h.ID,
+		`UPDATE habits SET title = ?, type = ?, reference_id = ?, workspace_id = ?,
+		 cadence_type = ?, target_per_week = ?, max_gap_days = ?, skill_id = ?, is_deep_session = ?
+		 WHERE id = ?`,
+		h.Title, string(h.Type), nullableStr(h.ReferenceID), h.WorkspaceID,
+		cadence, targetPW, h.MaxGapDays, h.SkillID, deep, h.ID,
 	)
 	return err
 }
@@ -189,8 +339,15 @@ func scanHabit(sc scannerRow) (*domain.Habit, error) {
 		refID       sql.NullString
 		rawAt       string
 		workspaceID sql.NullInt64
+		skillID     sql.NullInt64
+		isDeep      int
+		atRisk      int
 	)
-	if err := sc.Scan(&h.ID, &h.Title, &h.Type, &refID, &rawAt, &workspaceID); err != nil {
+	if err := sc.Scan(
+		&h.ID, &h.Title, &h.Type, &refID, &rawAt, &workspaceID,
+		&h.CadenceType, &h.TargetPerWeek, &h.MaxGapDays, &skillID, &isDeep,
+		&atRisk, &h.ConsecutiveMisses, &h.SkillName,
+	); err != nil {
 		return nil, err
 	}
 	if refID.Valid {
@@ -199,6 +356,11 @@ func scanHabit(sc scannerRow) (*domain.Habit, error) {
 	if workspaceID.Valid {
 		h.WorkspaceID = &workspaceID.Int64
 	}
+	if skillID.Valid {
+		h.SkillID = &skillID.Int64
+	}
+	h.IsDeepSession = isDeep != 0
+	h.AtRisk = atRisk != 0
 	if t, err := time.Parse("2006-01-02 15:04:05", rawAt); err == nil {
 		h.CreatedAt = t
 	}

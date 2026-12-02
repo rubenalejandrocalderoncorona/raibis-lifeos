@@ -15,6 +15,10 @@ func main() {
 		runServer(os.Args[2:])
 	case "tui":
 		runTUI(os.Args[2:])
+	case "agent":
+		runAgent(os.Args[2:])
+	case "mcp":
+		runMCP(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown subcommand: %q\n\n", os.Args[1])
 		printUsage()
@@ -26,12 +30,21 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, `Usage: lifeos <command> [flags]
 
 Commands:
-  server   Start the HTTP API server (listens on a Unix socket by default)
-           --socket <path>   Unix domain socket path (default: ~/.local/share/raibis/lifeos.sock)
-           --db     <path>   SQLite database path    (default: ~/.local/share/raibis/lifeos.db)
-           --vault  <path>   Vault root directory    (default: ~/LifeOS_Vault)
-           --port   <port>   Also bind TCP port for the web GUI (e.g. 3344)
+  tui      Launch the Raibis LifeGame RPG Terminal UI
+           --db       <path>   SQLite database path    (default: ~/.local/share/raibis/lifeos.db)
+           --vault    <path>   Vault root directory    (default: ~/LifeOS_Vault)
+           --harness  <name>   AI Agent Harness        (default: hermes; supports claude, codex, gemini, opencode, custom)
 
-  tui      Launch the terminal user interface
-           --db     <path>   SQLite database path    (default: ~/.local/share/raibis/lifeos.db)`)
+  agent    Headless CLI for AI Harnesses (Hermes, Claude, Codex, Gemini, etc.)
+           lifeos agent status --json
+           lifeos agent <goal|project|sprint|task|habit|character|sanctuary|harness> <action> [--json]
+
+  mcp      Start stdio JSON-RPC 2.0 MCP server for any MCP-capable AI Harness
+           --db       <path>   SQLite database path    (default: ~/.local/share/raibis/lifeos.db)
+
+  server   Start the HTTP API server (listens on a Unix socket by default)
+           --socket   <path>   Unix domain socket path (default: ~/.local/share/raibis/lifeos.sock)
+           --db       <path>   SQLite database path    (default: ~/.local/share/raibis/lifeos.db)
+           --vault    <path>   Vault root directory    (default: ~/LifeOS_Vault)
+           --port     <port>   Also bind TCP port for the web GUI (e.g. 3344)`)
 }

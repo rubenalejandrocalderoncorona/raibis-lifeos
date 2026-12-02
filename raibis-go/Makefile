@@ -8,11 +8,15 @@ SIDECAR     := $(TAURI_BINS)/lifeos-aarch64-apple-darwin
 
 PORT        ?= 3344
 STUDYTRACK_URL ?= http://localhost:3333
+HARNESS     ?= hermes
+HARNESS_TUI ?= $(shell if [ "$(HARNESS)" = "hermes" ]; then echo "hermes --tui"; else echo "$(HARNESS)"; fi)
+SKILL_DIR   ?= $(HOME)/.$(HARNESS)/skills/raibis-lifeos
 
 .PHONY: build-sidecar build-sidecar-intel build-sidecar-universal \
         dev sync-gui dev-gui deploy-app \
         serve serve-bg stop status health test-api \
-        web app tui
+        web app tui build-lifeos hermes-pair agent-pair \
+        install-hermes-skill install-skill
 
 ## ── Quick start ───────────────────────────────────────────────────────────────
 
@@ -25,9 +29,38 @@ web: sync-gui
 ## Build sidecar, inject into /Applications, re-sign, and launch the macOS app
 app: deploy-app
 
-## Start the terminal UI
+## Start the terminal UI (Raibis LifeGame RPG TUI)
 tui:
-	go run ./cmd/lifeos tui
+	LIFEOS_HARNESS=$(HARNESS) go run ./cmd/lifeos tui --harness $(HARNESS)
+
+## Build the unified lifeos CLI/TUI/MCP binary into bin/lifeos
+build-lifeos:
+	@mkdir -p bin
+	go build -o bin/lifeos ./cmd/lifeos
+	@echo "✓ Built bin/lifeos (tui | agent | mcp | server)"
+
+## Launch a pre-configured tmux split: lifeos tui (left 60%) + AI Harness TUI (right 40%, default hermes --tui)
+agent-pair: build-lifeos
+	@tmux new-session -d -s raibis-pair "LIFEOS_HARNESS=$(HARNESS) ./bin/lifeos tui --harness $(HARNESS)" \; \
+		split-window -h -p 40 "$(HARNESS_TUI)" \; \
+		select-pane -t 0 \; \
+		attach-session -t raibis-pair
+
+## Alias for agent-pair using Hermes (hermes --tui) on the right 40% pane
+hermes-pair:
+	$(MAKE) agent-pair HARNESS=hermes
+
+## Install the Game Master / Agile Co-Pilot SKILL.md for Hermes (~/.hermes/skills/raibis-lifeos/SKILL.md)
+install-hermes-skill:
+	@mkdir -p "$(HOME)/.hermes/skills/raibis-lifeos"
+	cp -f hermes-skill/SKILL.md "$(HOME)/.hermes/skills/raibis-lifeos/SKILL.md"
+	@echo "✓ Installed Hermes skill → $(HOME)/.hermes/skills/raibis-lifeos/SKILL.md"
+
+## Harness-agnostic skill installer: `make install-skill HARNESS=claude` (or hermes, codex, gemini, SKILL_DIR=...)
+install-skill:
+	@mkdir -p "$(SKILL_DIR)"
+	cp -f hermes-skill/SKILL.md "$(SKILL_DIR)/SKILL.md"
+	@echo "✓ Installed LifeOS skill for $(HARNESS) → $(SKILL_DIR)/SKILL.md"
 
 ## ── Development ───────────────────────────────────────────────────────────────
 

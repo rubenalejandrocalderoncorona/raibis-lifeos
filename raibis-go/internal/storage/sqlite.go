@@ -52,7 +52,11 @@ func Open(dbPath string) (Storage, error) {
 	if err := applyMigrations(db); err != nil {
 		return nil, fmt.Errorf("apply migrations: %w", err)
 	}
-	return &sqliteStorage{db: db}, nil
+	st := &sqliteStorage{db: db}
+	if err := st.seedDefaultRPGData(); err != nil {
+		return nil, fmt.Errorf("seed rpg defaults: %w", err)
+	}
+	return st, nil
 }
 
 // applyMigrations runs each DDL statement individually, ignoring errors that
@@ -306,6 +310,177 @@ func applyMigrations(db *sql.DB) error {
 			key   TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		)`,
+
+		// ── Schema v4: RPG / LifeGame TUI + Habit Cadence + Goal Weekly Capacity ──
+		`ALTER TABLE goals ADD COLUMN weekly_hours REAL NOT NULL DEFAULT 0`,
+		`ALTER TABLE habits ADD COLUMN cadence_type TEXT NOT NULL DEFAULT 'daily'`,
+		`ALTER TABLE habits ADD COLUMN target_per_week INTEGER NOT NULL DEFAULT 7`,
+		`ALTER TABLE habits ADD COLUMN max_gap_days INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE habits ADD COLUMN skill_id INTEGER`,
+		`ALTER TABLE habits ADD COLUMN is_deep_session INTEGER NOT NULL DEFAULT 0`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_profiles (
+			id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+			slug                  TEXT    NOT NULL UNIQUE,
+			name                  TEXT    NOT NULL,
+			description           TEXT    NOT NULL DEFAULT '',
+			is_active             INTEGER NOT NULL DEFAULT 0,
+			weekly_capacity_hours REAL    NOT NULL DEFAULT 18.0,
+			work_baseline_hours   REAL    NOT NULL DEFAULT 40.0,
+			created_at            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_character_state (
+			id                      INTEGER PRIMARY KEY CHECK (id = 1),
+			profile_id              INTEGER NOT NULL REFERENCES rpg_profiles(id),
+			character_name          TEXT    NOT NULL DEFAULT 'Operator',
+			title                   TEXT    NOT NULL DEFAULT 'Initiate',
+			season                  INTEGER NOT NULL DEFAULT 1,
+			prestige_stars          INTEGER NOT NULL DEFAULT 0,
+			level                   INTEGER NOT NULL DEFAULT 1,
+			total_xp                INTEGER NOT NULL DEFAULT 0,
+			current_level_xp        INTEGER NOT NULL DEFAULT 0,
+			next_level_xp           INTEGER NOT NULL DEFAULT 120,
+			mastery_points          REAL    NOT NULL DEFAULT 0.0,
+			hp                      INTEGER NOT NULL DEFAULT 100,
+			max_hp                  INTEGER NOT NULL DEFAULT 100,
+			sovereign_tokens        INTEGER NOT NULL DEFAULT 0,
+			equipped_headgear       TEXT    NOT NULL DEFAULT 'none',
+			equipped_outfit         TEXT    NOT NULL DEFAULT 'hoodie',
+			equipped_tool           TEXT    NOT NULL DEFAULT 'keyboard',
+			equipped_companion      TEXT    NOT NULL DEFAULT 'none',
+			equipped_aura           TEXT    NOT NULL DEFAULT 'standard',
+			active_theme            TEXT    NOT NULL DEFAULT 'raibis_deep',
+			last_decay_eval_date    TEXT    NOT NULL DEFAULT '',
+			burnout_active          INTEGER NOT NULL DEFAULT 0,
+			comeback_progress_sp    INTEGER NOT NULL DEFAULT 0,
+			comeback_progress_habit INTEGER NOT NULL DEFAULT 0,
+			comeback_start_date     TEXT    NOT NULL DEFAULT '',
+			cryo_freeze_until       TEXT    NOT NULL DEFAULT '',
+			last_cryo_used_at       TEXT    NOT NULL DEFAULT '',
+			updated_at              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_attributes (
+			id             INTEGER PRIMARY KEY AUTOINCREMENT,
+			profile_id     INTEGER NOT NULL REFERENCES rpg_profiles(id) ON DELETE CASCADE,
+			code           TEXT    NOT NULL,
+			name           TEXT    NOT NULL,
+			description    TEXT    NOT NULL DEFAULT '',
+			color          TEXT    NOT NULL DEFAULT '#7aa2f7',
+			icon           TEXT    NOT NULL DEFAULT '◈',
+			position       INTEGER NOT NULL DEFAULT 0,
+			archived       INTEGER NOT NULL DEFAULT 0,
+			mastery_points REAL    NOT NULL DEFAULT 0.0,
+			total_xp       INTEGER NOT NULL DEFAULT 0,
+			rust_active    INTEGER NOT NULL DEFAULT 0,
+			UNIQUE(profile_id, code)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_rpg_attrs_profile ON rpg_attributes(profile_id)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_skills (
+			id             INTEGER PRIMARY KEY AUTOINCREMENT,
+			attribute_id   INTEGER NOT NULL REFERENCES rpg_attributes(id) ON DELETE CASCADE,
+			profile_id     INTEGER NOT NULL REFERENCES rpg_profiles(id) ON DELETE CASCADE,
+			code           TEXT    NOT NULL,
+			name           TEXT    NOT NULL,
+			description    TEXT    NOT NULL DEFAULT '',
+			position       INTEGER NOT NULL DEFAULT 0,
+			archived       INTEGER NOT NULL DEFAULT 0,
+			total_xp       INTEGER NOT NULL DEFAULT 0,
+			current_xp     INTEGER NOT NULL DEFAULT 0,
+			mastery_points REAL    NOT NULL DEFAULT 0.0,
+			rust_active    INTEGER NOT NULL DEFAULT 0,
+			UNIQUE(profile_id, code)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_rpg_skills_attr ON rpg_skills(attribute_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_rpg_skills_profile ON rpg_skills(profile_id)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_entity_skill_links (
+			id          INTEGER PRIMARY KEY AUTOINCREMENT,
+			profile_id  INTEGER NOT NULL REFERENCES rpg_profiles(id) ON DELETE CASCADE,
+			entity_type TEXT    NOT NULL,
+			entity_ref  TEXT    NOT NULL,
+			skill_id    INTEGER NOT NULL REFERENCES rpg_skills(id) ON DELETE CASCADE,
+			weight_pct  INTEGER NOT NULL DEFAULT 100,
+			UNIQUE(profile_id, entity_type, entity_ref, skill_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_rpg_links_lookup ON rpg_entity_skill_links(profile_id, entity_type, entity_ref)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_xp_ledger (
+			id           INTEGER PRIMARY KEY AUTOINCREMENT,
+			event_key    TEXT    NOT NULL UNIQUE,
+			source_type  TEXT    NOT NULL,
+			source_id    INTEGER NOT NULL DEFAULT 0,
+			skill_id     INTEGER REFERENCES rpg_skills(id) ON DELETE SET NULL,
+			attribute_id INTEGER REFERENCES rpg_attributes(id) ON DELETE SET NULL,
+			raw_xp       INTEGER NOT NULL DEFAULT 0,
+			final_xp     INTEGER NOT NULL DEFAULT 0,
+			raw_mp       REAL    NOT NULL DEFAULT 0.0,
+			final_mp     REAL    NOT NULL DEFAULT 0.0,
+			note         TEXT    NOT NULL DEFAULT '',
+			date         TEXT    NOT NULL,
+			created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_rpg_xp_date ON rpg_xp_ledger(date)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_token_ledger (
+			id            INTEGER PRIMARY KEY AUTOINCREMENT,
+			event_key     TEXT    NOT NULL UNIQUE,
+			delta         INTEGER NOT NULL,
+			balance_after INTEGER NOT NULL,
+			reason        TEXT    NOT NULL,
+			source_type   TEXT    NOT NULL DEFAULT '',
+			source_id     INTEGER NOT NULL DEFAULT 0,
+			created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_active_buffs (
+			id            INTEGER PRIMARY KEY AUTOINCREMENT,
+			buff_key      TEXT    NOT NULL UNIQUE,
+			name          TEXT    NOT NULL,
+			kind          TEXT    NOT NULL DEFAULT 'buff',
+			xp_multiplier REAL    NOT NULL DEFAULT 1.0,
+			description   TEXT    NOT NULL DEFAULT '',
+			activated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			expires_at    DATETIME NOT NULL
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_inventory (
+			id          INTEGER PRIMARY KEY AUTOINCREMENT,
+			item_key    TEXT    NOT NULL UNIQUE,
+			category    TEXT    NOT NULL,
+			name        TEXT    NOT NULL,
+			quantity    INTEGER NOT NULL DEFAULT 1,
+			metadata    TEXT    NOT NULL DEFAULT '',
+			acquired_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_sanctuary_state (
+			id                INTEGER PRIMARY KEY CHECK (id = 1),
+			architecture_tier INTEGER NOT NULL DEFAULT 1,
+			citadel_name      TEXT    NOT NULL DEFAULT 'The Citadel',
+			layout_json       TEXT    NOT NULL DEFAULT '{}',
+			updated_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_custom_rewards (
+			id               INTEGER PRIMARY KEY AUTOINCREMENT,
+			title            TEXT    NOT NULL,
+			description      TEXT    NOT NULL DEFAULT '',
+			cost_tokens      INTEGER NOT NULL,
+			redeemed_count   INTEGER NOT NULL DEFAULT 0,
+			last_redeemed_at DATETIME,
+			created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`CREATE TABLE IF NOT EXISTS rpg_habit_decay_state (
+			habit_id            INTEGER PRIMARY KEY REFERENCES habits(id) ON DELETE CASCADE,
+			consecutive_misses  INTEGER NOT NULL DEFAULT 0,
+			at_risk             INTEGER NOT NULL DEFAULT 0,
+			last_evaluated_date TEXT    NOT NULL DEFAULT ''
+		)`,
+		`ALTER TABLE rpg_character_state ADD COLUMN avatar_json TEXT NOT NULL DEFAULT '{}'`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -735,12 +910,12 @@ func (s *sqliteStorage) CreateGoal(g *domain.Goal) (int64, error) {
 	defer s.mu.Unlock()
 	res, err := s.db.Exec(
 		`INSERT INTO goals (title, description, status, type, year, start_date, due_date,
-		  start_value, current_value, target, category_id, workspace_id)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		  start_value, current_value, target, category_id, workspace_id, weekly_hours)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		g.Title, g.Description, string(g.Status),
 		emptyToNil(g.Type), emptyToNil(g.Year),
 		g.StartDate, g.DueDate,
-		g.StartValue, g.CurrentValue, g.Target, g.CategoryID, g.WorkspaceID,
+		g.StartValue, g.CurrentValue, g.Target, g.CategoryID, g.WorkspaceID, g.WeeklyHours,
 	)
 	if err != nil {
 		return 0, err
@@ -790,12 +965,12 @@ func (s *sqliteStorage) UpdateGoal(g *domain.Goal) error {
 	_, err := s.db.Exec(
 		`UPDATE goals SET title=?, description=?, status=?, type=?, year=?,
 		  start_date=?, due_date=?, start_value=?, current_value=?, target=?,
-		  category_id=?, workspace_id=?, content_json=COALESCE(?,content_json)
+		  category_id=?, workspace_id=?, weekly_hours=?, content_json=COALESCE(?,content_json)
 		 WHERE id=?`,
 		g.Title, g.Description, string(g.Status),
 		emptyToNil(g.Type), emptyToNil(g.Year),
 		g.StartDate, g.DueDate,
-		g.StartValue, g.CurrentValue, g.Target, g.CategoryID, g.WorkspaceID,
+		g.StartValue, g.CurrentValue, g.Target, g.CategoryID, g.WorkspaceID, g.WeeklyHours,
 		contentJSON, g.ID,
 	)
 	return err
@@ -829,7 +1004,7 @@ SELECT g.id, g.title, COALESCE(g.description,''), g.status, g.created_at,
        COALESCE(g.type,''), COALESCE(g.year,''),
        g.start_date, g.due_date, g.start_value, g.current_value, g.target,
        g.category_id, COALESCE(c.name,'') AS category_name,
-       COALESCE(g.content_json,''), g.workspace_id
+       COALESCE(g.content_json,''), g.workspace_id, COALESCE(g.weekly_hours, 0)
 FROM goals g
 LEFT JOIN categories c ON g.category_id = c.id`
 
@@ -1468,7 +1643,7 @@ func scanGoal(sc scanner) (*domain.Goal, error) {
 	if err := sc.Scan(
 		&g.ID, &g.Title, &g.Description, &g.Status, &createdAt,
 		&g.Type, &g.Year, &startDate, &dueDate, &startVal, &curVal, &target,
-		&categoryID, &g.CategoryName, &contentJSON, &workspaceID,
+		&categoryID, &g.CategoryName, &contentJSON, &workspaceID, &g.WeeklyHours,
 	); err != nil {
 		return nil, err
 	}

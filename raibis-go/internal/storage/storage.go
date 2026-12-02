@@ -30,7 +30,9 @@ type Storage interface {
 	CreateSprint(s *domain.Sprint) (int64, error)
 	GetSprint(id int64) (*domain.Sprint, error)
 	ListSprints(projectID int64) ([]*domain.Sprint, error)
+	ListAllSprints() ([]*domain.Sprint, error)
 	GetActiveSprint(projectID int64) (*domain.Sprint, error)
+	GetAnyActiveSprint() (*domain.Sprint, error)
 	UpdateSprint(s *domain.Sprint) error
 	UpdateSprintStatus(id int64, status string) error
 	UpdateSprintStoryPoints(id int64, pts *int) error
@@ -103,8 +105,17 @@ type Storage interface {
 	AddEntityRelation(typeA string, idA int64, typeB string, idB int64) error
 	RemoveEntityRelation(typeA string, idA int64, typeB string, idB int64) error
 
-	// ── Resources (lightweight, for vault link generation) ────────────────
+	// ── Resources (lightweight, for vault link generation + full CRUD) ────
 	ListResourcesByTask(taskID int64) ([]*domain.ResourceLink, error)
+	CreateResource(r *domain.Resource) (int64, error)
+	GetResource(id int64) (*domain.Resource, error)
+	ListResources() ([]*domain.Resource, error)
+	UpdateResource(r *domain.Resource) error
+	DeleteResource(id int64) error
+
+	// ── Pomodoro Sessions ─────────────────────────────────────────────────
+	LogPomodoroSession(p *domain.PomodoroSession) (int64, error)
+	ListPomodoroSessions(limit int) ([]*domain.PomodoroSession, error)
 
 	// ── Automations ───────────────────────────────────────────────────────
 	CreateAutomation(a *domain.Automation) (int64, error)
@@ -147,4 +158,65 @@ type Storage interface {
 	// ── Data management ───────────────────────────────────────────────────
 	// PurgeAll deletes all user data from every entity table.
 	PurgeAll() error
+	// GetDataVersion returns SQLite PRAGMA data_version for live cross-process TUI reactivity.
+	GetDataVersion() (int64, error)
+
+	// ── RPG / LifeGame Progression (Schema v4) ────────────────────────────
+	ListRPGProfiles() ([]*domain.RPGProfile, error)
+	GetActiveRPGProfile() (*domain.RPGProfile, error)
+	GetRPGProfileBySlug(slug string) (*domain.RPGProfile, error)
+	CreateRPGProfile(p *domain.RPGProfile) (int64, error)
+	UpdateRPGProfile(p *domain.RPGProfile) error
+	SetActiveRPGProfile(profileID int64) error
+
+	GetCharacterState() (*domain.RPGCharacterState, error)
+	SaveCharacterState(c *domain.RPGCharacterState) error
+
+	ListRPGAttributes(profileID int64, includeArchived bool) ([]*domain.RPGAttribute, error)
+	GetRPGAttribute(id int64) (*domain.RPGAttribute, error)
+	CreateRPGAttribute(a *domain.RPGAttribute) (int64, error)
+	UpdateRPGAttribute(a *domain.RPGAttribute) error
+
+	ListRPGSkills(profileID int64, includeArchived bool) ([]*domain.RPGSkill, error)
+	GetRPGSkill(id int64) (*domain.RPGSkill, error)
+	CreateRPGSkill(sk *domain.RPGSkill) (int64, error)
+	UpdateRPGSkill(sk *domain.RPGSkill) error
+
+	ListEntitySkillLinks(profileID int64) ([]*domain.RPGEntitySkillLink, error)
+	UpsertEntitySkillLink(l *domain.RPGEntitySkillLink) (int64, error)
+	DeleteEntitySkillLink(id int64) error
+	ClearEntitySkillLinksForRef(profileID int64, entityType, entityRef string) error
+
+	HasXPLedgerEvent(eventKey string) (bool, error)
+	InsertXPLedger(entry *domain.RPGXPLedger) (int64, error)
+	DeleteXPLedgerByEventKey(eventKey string) (*domain.RPGXPLedger, error)
+	ListXPLedgerByEventPrefix(prefix string) ([]*domain.RPGXPLedger, error)
+	DeleteXPLedgerByEventPrefix(prefix string) ([]*domain.RPGXPLedger, error)
+	ListRecentXPLedger(limit int) ([]*domain.RPGXPLedger, error)
+	SumDailyPositiveMP(date string) (float64, error)
+
+	HasTokenLedgerEvent(eventKey string) (bool, error)
+	InsertTokenLedger(entry *domain.RPGTokenLedger) (int64, error)
+	ListRecentTokenLedger(limit int) ([]*domain.RPGTokenLedger, error)
+
+	ListActiveBuffs(now string) ([]*domain.RPGActiveBuff, error)
+	UpsertActiveBuff(b *domain.RPGActiveBuff) error
+	DeleteActiveBuff(buffKey string) error
+
+	ListInventory() ([]*domain.RPGInventoryItem, error)
+	GetInventoryItem(itemKey string) (*domain.RPGInventoryItem, error)
+	UpsertInventoryItem(it *domain.RPGInventoryItem) error
+	ConsumeInventoryItem(itemKey string, qty int) error
+
+	GetSanctuaryState() (*domain.RPGSanctuaryState, error)
+	SaveSanctuaryState(st *domain.RPGSanctuaryState) error
+
+	ListCustomRewards() ([]*domain.RPGCustomReward, error)
+	CreateCustomReward(r *domain.RPGCustomReward) (int64, error)
+	GetCustomReward(id int64) (*domain.RPGCustomReward, error)
+	UpdateCustomReward(r *domain.RPGCustomReward) error
+	DeleteCustomReward(id int64) error
+
+	GetHabitDecayState(habitID int64) (*domain.HabitDecayState, error)
+	SaveHabitDecayState(st *domain.HabitDecayState) error
 }
