@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/raibis/raibis-go/internal/domain"
 	st "github.com/raibis/raibis-go/internal/tui/styles"
 )
@@ -27,7 +28,7 @@ func (g Goals) SetData(tasks []*domain.Task, goals []*domain.Goal, projects []*d
 }
 
 func (g Goals) SetSize(w, h int) Goals { g.width = w; return g }
-func (g Goals) Init() tea.Cmd         { return nil }
+func (g Goals) Init() tea.Cmd          { return nil }
 
 func (g Goals) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -97,6 +98,7 @@ func (g Goals) View() string {
 		card := prefix + titleStyle.Render(goal.Title) + "\n" +
 			"    " + bar + "\n" +
 			"    " + st.StyleMuted.Render(fmt.Sprintf("%d/%d tasks  ·  %d project(s)", done, total, projCount))
+		card = st.SelectedRow(card, lipgloss.Width(card), selected)
 		lines = append(lines, st.StyleBorder.Render(card))
 	}
 

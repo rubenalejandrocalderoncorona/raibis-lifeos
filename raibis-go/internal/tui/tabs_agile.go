@@ -56,7 +56,8 @@ func (a *App) renderCommandDeck(w, h int) string {
 		for i := startIdx; i < len(todayTasks) && i < startIdx+maxRows; i++ {
 			t := todayTasks[i]
 			cursor := "  "
-			if a.deckPane == 0 && i == a.deckTaskIdx {
+			selected := a.deckPane == 0 && i == a.deckTaskIdx
+			if selected {
 				cursor = st.StyleGold.Render("▶ ")
 			}
 			sp := 1
@@ -75,7 +76,7 @@ func (a *App) renderCommandDeck(w, h int) string {
 			if a.deckPane == 0 && i == a.deckTaskIdx {
 				title = st.StyleBold.Render(title)
 			}
-			qLines = append(qLines, fmt.Sprintf("%s%s %s %s %s", cursor, chk, spTag, prio, title))
+			qLines = append(qLines, st.SelectedRow(fmt.Sprintf("%s%s %s %s %s", cursor, chk, spTag, prio, title), st.PanelContentWidth(colW), selected))
 		}
 	}
 	questPanel := st.TitledPanel("⚔ DAILY QUEST LOG", fmt.Sprintf("%d OPEN", len(todayTasks)), strings.Join(qLines, "\n"), colW, a.deckPane == 0, false)
@@ -89,7 +90,8 @@ func (a *App) renderCommandDeck(w, h int) string {
 		for i := startIdx; i < len(a.habits) && i < startIdx+maxH; i++ {
 			hb := a.habits[i]
 			cursor := "  "
-			if a.deckPane == 1 && i == a.deckHabitIdx {
+			selected := a.deckPane == 1 && i == a.deckHabitIdx
+			if selected {
 				cursor = st.StyleGold.Render("▶ ")
 			}
 			chk := st.StyleDim.Render("◻")
@@ -100,9 +102,9 @@ func (a *App) renderCommandDeck(w, h int) string {
 			if hb.AtRisk {
 				risk = " " + st.Pill("AT RISK", st.ColDanger, lipgloss.Color("#fff1e8"))
 			}
-			rLines = append(rLines, fmt.Sprintf("%s%s %-24s %s%s",
+			rLines = append(rLines, st.SelectedRow(fmt.Sprintf("%s%s %-24s %s%s",
 				cursor, chk, st.Truncate(hb.Title, 24),
-				st.Pill(fmt.Sprintf("🔥%d", hb.Streak), st.ColCard, st.ColWarning), risk))
+				st.Pill(fmt.Sprintf("🔥%d", hb.Streak), st.ColCard, st.ColWarning), risk), st.PanelContentWidth(colW), selected))
 		}
 	}
 	ritualPanel := st.TitledPanel("🕯 DAILY RITUALS", fmt.Sprintf("%d ACTIVE", len(a.habits)), strings.Join(rLines, "\n"), colW, a.deckPane == 1, false)
@@ -165,7 +167,7 @@ func (a *App) renderCommandDeck(w, h int) string {
 
 	var main string
 	if w >= 88 {
-		main = lipgloss.JoinHorizontal(lipgloss.Top, leftCol, "  ", rightCol)
+		main = st.JoinPanels(leftCol, rightCol)
 	} else {
 		main = leftCol + "\n" + rightCol
 	}
@@ -299,7 +301,8 @@ func (a *App) renderQuestTree(w, h int) string {
 		r := rows[i]
 		t := r.Task
 		cur := "  "
-		if i == a.questIdx {
+		selected := i == a.questIdx
+		if selected {
 			cur = st.StyleGold.Render("▶ ")
 		}
 		indent := ""
@@ -323,12 +326,12 @@ func (a *App) renderQuestTree(w, h int) string {
 		if i == a.questIdx {
 			title = st.StyleBold.Render(title)
 		}
-		listLines = append(listLines, fmt.Sprintf("%s%s%s %s %s %s",
+		listLines = append(listLines, st.SelectedRow(fmt.Sprintf("%s%s%s %s %s %s",
 			cur, indent, chk,
 			st.Pill(fmt.Sprintf("%2dSP", sp), st.ColCard, st.ColGold),
 			st.PriorityPill(string(t.Priority)),
 			title,
-		))
+		), st.PanelContentWidth(listW), selected))
 	}
 	if len(rows) == 0 {
 		listLines = append(listLines, st.StyleDim.Render("Quest Log empty. Press [n] to create or [Space] to Quick Capture."))
@@ -384,7 +387,7 @@ func (a *App) renderQuestTree(w, h int) string {
 		}
 	}
 	detPanel := st.TitledPanel(fmt.Sprintf("🔍 QUEST #%d DOSSIER", sel.ID), fmt.Sprintf("%d SP", sp), strings.Join(det, "\n"), detailW, false, false)
-	return lipgloss.JoinHorizontal(lipgloss.Top, listPanel, " ", detPanel) + "\n" + keys
+	return st.JoinPanels(listPanel, detPanel) + "\n" + keys
 }
 
 func (a *App) kanbanTasksForCol(colIdx int) []*domain.Task {
@@ -404,9 +407,9 @@ func (a *App) kanbanTasksForCol(colIdx int) []*domain.Task {
 }
 
 func (a *App) renderKanbanBoard(w, h int) string {
-	colW := (w - 6) / 5
-	if colW < 16 {
-		colW = 16
+	colW := (w - (len(kanbanColumns)-1)*st.CellInset - 1) / len(kanbanColumns)
+	if colW < 15 {
+		colW = 15
 	}
 	maxCards := maxIntVal(5, h-6)
 	var cols []string
@@ -425,20 +428,35 @@ func (a *App) renderKanbanBoard(w, h int) string {
 			if t.StoryPoints != nil && *t.StoryPoints > 0 {
 				sp = *t.StoryPoints
 			}
-			prefix := " "
 			title := st.Truncate(t.Title, maxIntVal(7, colW-9))
-			if activeCol && i == rowIdx {
+			prefix := " "
+			selected := activeCol && i == rowIdx
+			if selected {
 				prefix = st.StyleGold.Render("▶")
 				title = st.StyleBold.Render(title)
 			}
-			lines = append(lines, fmt.Sprintf("%s%s %s", prefix, st.StyleGold.Render(fmt.Sprintf("%dsp", sp)), title))
+			lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %s", prefix, st.StyleGold.Render(fmt.Sprintf("%dsp", sp)), title), st.PanelContentWidth(colW), selected))
 		}
 		if len(cards) == 0 {
 			lines = append(lines, st.StyleDim.Render("· empty"))
 		}
 		cols = append(cols, st.TitledPanel(colDef.Title, fmt.Sprintf("%d", len(cards)), strings.Join(lines, "\n"), colW, activeCol, false))
 	}
-	board := lipgloss.JoinHorizontal(lipgloss.Top, cols...)
+	board := st.JoinPanels(cols...)
+	if lipgloss.Width(board) > w {
+		// Wrap column panels on terminals that cannot fit all five on one row.
+		var row []string
+		var rows []string
+		for _, col := range cols {
+			if len(row) > 0 && lipgloss.Width(st.JoinPanels(append(row, col)...)) > w {
+				rows = append(rows, st.JoinPanels(row...))
+				row = row[:0]
+			}
+			row = append(row, col)
+		}
+		rows = append(rows, st.JoinPanels(row...))
+		board = strings.Join(rows, "\n")
+	}
 	keys := st.KeyBar("h/l", "Column", "j/k", "Card", "</>", "Shift Status", "x", "Complete", "n", "New", "v", "Tree View")
 	return board + "\n" + keys
 }
@@ -458,14 +476,15 @@ func (a *App) renderSprintsView(w, h int) string {
 	}
 	for i, sp := range a.sprints {
 		cur := "  "
-		if i == a.sprintIdx && a.sprintPane == 0 {
+		selected := i == a.sprintIdx && a.sprintPane == 0
+		if selected {
 			cur = st.StyleGold.Render("▶ ")
 		}
 		pill := st.Pill(strings.ToUpper(string(sp.Status)), st.ColCard, st.ColMuted)
 		if sp.Status == domain.StatusActive {
 			pill = st.Pill("ACTIVE", st.ColSuccess, lipgloss.Color("#071a0e"))
 		}
-		left = append(left, fmt.Sprintf("%s%s %s", cur, pill, st.Truncate(sp.Title, maxIntVal(10, leftW-16))))
+		left = append(left, st.SelectedRow(fmt.Sprintf("%s%s %s", cur, pill, st.Truncate(sp.Title, maxIntVal(10, leftW-16))), st.PanelContentWidth(leftW), selected))
 	}
 	if len(a.sprints) == 0 {
 		left = append(left, st.StyleDim.Render("No sprints planned. Press [n] to create."))
@@ -509,7 +528,8 @@ func (a *App) renderSprintsView(w, h int) string {
 			for i := stStart; i < len(sTasks) && i < stStart+maxT; i++ {
 				t := sTasks[i]
 				cur := "  "
-				if a.sprintPane == 1 && i == a.sprintTaskIdx {
+				selected := a.sprintPane == 1 && i == a.sprintTaskIdx
+				if selected {
 					cur = st.StyleGold.Render("▶ ")
 				}
 				spPts := 1
@@ -520,7 +540,7 @@ func (a *App) renderSprintsView(w, h int) string {
 				if t.Status == domain.StatusDone {
 					chk = st.StyleSuccess.Render("◼")
 				}
-				right = append(right, fmt.Sprintf("%s%s %s %s", cur, chk, st.Pill(fmt.Sprintf("%2dSP", spPts), st.ColCard, st.ColGold), st.Truncate(t.Title, maxIntVal(16, rightW-18))))
+				right = append(right, st.SelectedRow(fmt.Sprintf("%s%s %s %s", cur, chk, st.Pill(fmt.Sprintf("%2dSP", spPts), st.ColCard, st.ColGold), st.Truncate(t.Title, maxIntVal(16, rightW-18))), st.PanelContentWidth(maxIntVal(36, rightW)), selected))
 			}
 		}
 	} else {
@@ -530,7 +550,7 @@ func (a *App) renderSprintsView(w, h int) string {
 
 	keys := st.KeyBar("h/l", "Pane", "j/k", "Select", "n/e", "New/Edit", "a", "Activate", "+", "Assign Quest", "C", "Close Sprint Ritual")
 	if w >= 90 {
-		return lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, " ", rightPanel) + "\n" + keys
+		return st.JoinPanels(leftPanel, rightPanel) + "\n" + keys
 	}
 	return leftPanel + "\n" + rightPanel + "\n" + keys
 }
@@ -604,7 +624,8 @@ func (a *App) renderCampaignsAndArcs(w, h int) string {
 
 		for i, p := range a.projects {
 			cur := "  "
-			if a.campaignPane == 0 && i == a.projectIdx {
+			selected := a.campaignPane == 0 && i == a.projectIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			tot, dn := a.projectStoryPoints(p.ID)
@@ -616,11 +637,11 @@ func (a *App) renderCampaignsAndArcs(w, h int) string {
 				pct = 100
 			}
 			bhp := 100 - pct
-			pLines = append(pLines, fmt.Sprintf("%s%-20s %s %s",
+			pLines = append(pLines, st.SelectedRow(fmt.Sprintf("%s%-20s %s %s",
 				cur, st.Truncate(p.Title, 20),
 				st.SmoothBar(float64(bhp), 10, st.ColDanger),
 				st.StyleMuted.Render(fmt.Sprintf("%3d%% HP", bhp)),
-			))
+			), st.PanelContentWidth(colW), selected))
 		}
 	}
 	projPanel := st.TitledPanel("👾 BOSS CAMPAIGNS (PROJECTS)", fmt.Sprintf("%d BOSSES", len(a.projects)), strings.Join(pLines, "\n"), colW, a.campaignPane == 0, false)
@@ -647,25 +668,26 @@ func (a *App) renderCampaignsAndArcs(w, h int) string {
 	} else {
 		for i, g := range a.goals {
 			cur := "  "
-			if a.campaignPane == 1 && i == a.goalIdx {
+			selected := a.campaignPane == 1 && i == a.goalIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			pct := goalProgressPct(g)
-			gLines = append(gLines, fmt.Sprintf("%s%-22s %s",
-				cur, st.StyleBold.Render(st.Truncate(g.Title, 22)),
+			gLines = append(gLines, st.SelectedRow(fmt.Sprintf("%s%s %s",
+				cur, st.PadRight(st.StyleBold.Render(st.Truncate(g.Title, 22)), 22),
 				st.Pill(fmt.Sprintf("%.1fh/wk", g.WeeklyHours), st.ColCard, st.ColAccent),
-			))
-			gLines = append(gLines, fmt.Sprintf("    %s %3d%%  %s",
+			), st.PanelContentWidth(colW), selected))
+			gLines = append(gLines, st.SelectedRow(fmt.Sprintf("    %s %3d%%  %s",
 				st.SmoothBar(float64(pct), 14, st.ColGold), pct,
 				st.StyleGold.Render("Loot: +1000XP · +300..600◈ + 🏆"),
-			))
+			), st.PanelContentWidth(colW), selected))
 		}
 	}
 	goalPanel := st.TitledPanel("👑 GRAND ARCS (GOALS)", fmt.Sprintf("%d ARCS", len(a.goals)), strings.Join(gLines, "\n"), colW, a.campaignPane == 1, false)
 
 	keys := st.KeyBar("h/l", "Bosses/Arcs", "j/k", "Select", "n/e", "New/Edit", "+/-", "Goal Metric", "C", "Defeat Boss / Clear Arc", "d", "Delete")
 	if w >= 88 {
-		return lipgloss.JoinHorizontal(lipgloss.Top, projPanel, "  ", goalPanel) + "\n" + keys
+		return st.JoinPanels(projPanel, goalPanel) + "\n" + keys
 	}
 	return projPanel + "\n" + goalPanel + "\n" + keys
 }

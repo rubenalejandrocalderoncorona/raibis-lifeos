@@ -30,7 +30,8 @@ func (a *App) renderRitualsView(w, h int) string {
 	} else {
 		for i, hb := range a.habits {
 			cur := "  "
-			if i == a.habitIdx {
+			selected := i == a.habitIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			chk := st.StyleDim.Render("◻")
@@ -63,12 +64,12 @@ func (a *App) renderRitualsView(w, h int) string {
 			if i == a.habitIdx {
 				title = st.StyleBold.Render(title)
 			}
-			left = append(left, fmt.Sprintf("%s%s %-18s %s %s 🔥%d%s%s",
-				cur, chk, title,
+			left = append(left, st.SelectedRow(fmt.Sprintf("%s%s %s %s %s 🔥%d%s%s",
+				cur, chk, st.PadRight(title, 18),
 				st.Pill(cadence, st.ColCard, st.ColAccent),
 				st.StyleGold.Render(xpVal),
 				hb.Streak, gapTxt, risk,
-			))
+			), st.PanelContentWidth(leftW), selected))
 		}
 	}
 	leftPanel := st.TitledPanel("🕯 RITUAL CODEX & STREAKS", fmt.Sprintf("%d RITUALS", len(a.habits)), strings.Join(left, "\n"), leftW, true, false)
@@ -92,7 +93,7 @@ func (a *App) renderRitualsView(w, h int) string {
 
 	keys := st.KeyBar("j/k", "Select", "x/Enter", "Check Today (+XP)", "n", "New Ritual", "e", "Edit Cadence/Gap", "d", "Delete")
 	if w >= 90 {
-		return lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, " ", rightPanel) + "\n" + keys
+		return st.JoinPanels(leftPanel, rightPanel) + "\n" + keys
 	}
 	return leftPanel + "\n" + rightPanel + "\n" + keys
 }
@@ -215,7 +216,7 @@ func (a *App) renderCharacterView(w, h int) string {
 		if idx == a.charSubMode {
 			modePills = append(modePills, st.Pill(m, st.ColGold, lipgloss.Color("#120824")))
 		} else {
-			modePills = append(modePills, st.Pill(m, st.ColCard, st.ColMuted))
+			modePills = append(modePills, st.Pill(m, st.ColSurface, st.ColMuted))
 		}
 	}
 	modeBar := strings.Join(modePills, " ")
@@ -224,6 +225,9 @@ func (a *App) renderCharacterView(w, h int) string {
 	}
 
 	rightW := maxIntVal(46, w-39)
+	if w < 87 {
+		rightW = maxIntVal(18, w-1)
+	}
 	var rightBody string
 	panelTitle := "⚡ CORE ATTRIBUTES & SKILL MATRIX"
 
@@ -250,8 +254,8 @@ func (a *App) renderCharacterView(w, h int) string {
 	rightPanel := st.TitledPanel(panelTitle, a.hud.Profile.Name, modeBar+"\n\n"+rightBody, rightW, true, false)
 
 	keys := st.KeyBar("[/]", "Sub-Tab", "c", "Customize Avatar", "r", "Randomize Rebel", "w", "Wardrobe", "v", "Evolution", "S", "Stat Editor", "P", "Profiles")
-	if w >= 86 {
-		return lipgloss.JoinHorizontal(lipgloss.Top, leftCol, " ", rightPanel) + "\n" + keys
+	if w >= 87 {
+		return st.JoinPanels(leftCol, rightPanel) + "\n" + keys
 	}
 	return leftCard + "\n" + rightPanel + "\n" + keys
 }
@@ -271,7 +275,8 @@ func (a *App) renderAttributesAndSkillTree(width int) string {
 
 	for i, attr := range attrs {
 		cur := "  "
-		if i == a.charAttrIdx {
+		selected := i == a.charAttrIdx
+		if selected {
 			cur = st.StyleGold.Render("▶ ")
 		}
 		pct := math.Min(100, attr.MasteryPoints/domain.MaxAttributeMPDefault*100.0)
@@ -285,12 +290,12 @@ func (a *App) renderAttributesAndSkillTree(width int) string {
 		if a.expandedAttrs[attr.ID] {
 			expGlyph = "▾"
 		}
-		lines = append(lines, fmt.Sprintf("%s%s %s %-10s %s %s %6.2f MP%s",
+		lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %s %-10s %s %s %6.2f MP%s",
 			cur, expGlyph, attr.Icon, attr.Code,
 			st.RankPill(attr.Rank),
 			st.SmoothBar(pct, 16, barCol),
 			attr.MasteryPoints, rustBadge,
-		))
+		), st.PanelContentWidth(width), selected))
 		if a.expandedAttrs[attr.ID] {
 			for _, sk := range attr.Skills {
 				skRust := ""
@@ -348,13 +353,14 @@ func (a *App) renderCreatorStudio(width int) string {
 	out = append(out, st.StyleMuted.Render("Use [j/k] to pick trait, [h/l] to cycle live pixel layers, or [r] to Randomize Rebel!"))
 	out = append(out, "")
 	for i, r := range rows {
-		cur := "  "
 		lblSt := st.StyleMuted
-		if i == a.creatorRowIdx {
+		cur := "  "
+		selected := i == a.creatorRowIdx
+		if selected {
 			cur = st.StyleGold.Render("▶ ")
 			lblSt = st.StyleGold
 		}
-		out = append(out, fmt.Sprintf("%s%-20s : %s", cur, lblSt.Render(r.Label), r.Value))
+		out = append(out, st.SelectedRow(fmt.Sprintf("%s%s : %s", cur, st.PadRight(lblSt.Render(r.Label), 20), r.Value), st.PanelContentWidth(width), selected))
 	}
 	return strings.Join(out, "\n")
 }
@@ -438,12 +444,13 @@ func (a *App) renderWardrobeSwitcher(width int) string {
 	var lines []string
 	lines = append(lines, st.StyleAccent.Copy().Bold(true).Render("  ◇  EQUIPMENT LOADOUT"),
 		st.StyleDim.Render("  ─────────────────────────────────────"))
-	var selected []domain.CatalogItem
+	var selectedChoices []domain.CatalogItem
 	selectedIndex := 0
 	for i, sl := range wardrobeSlots {
-		cur := "  "
 		labelStyle := st.StyleMuted
-		if i == a.wardrobeSlotIdx {
+		cur := "  "
+		selected := i == a.wardrobeSlotIdx
+		if selected {
 			cur = st.StyleGold.Render("▸ ")
 			labelStyle = st.StyleGold
 		}
@@ -464,22 +471,22 @@ func (a *App) renderWardrobeSwitcher(width int) string {
 			name = choices[currentIndex].Name
 		}
 		if i == a.wardrobeSlotIdx {
-			selected, selectedIndex = choices, currentIndex
+			selectedChoices, selectedIndex = choices, currentIndex
 		}
 		nameWidth := maxIntVal(10, width-27)
-		lines = append(lines, fmt.Sprintf("%s%-15s %s", cur, labelStyle.Render(sl.Label), st.StyleBold.Render(st.Truncate(name, nameWidth))))
+		lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %s", cur, st.PadRight(labelStyle.Render(sl.Label), 15), st.StyleBold.Render(st.Truncate(name, nameWidth))), st.PanelContentWidth(width), selected))
 	}
 	lines = append(lines, "", st.StyleAccent.Copy().Bold(true).Render("  ◇  SELECTED ITEM"), st.StyleDim.Render("  ─────────────────────────────────────"))
-	if len(selected) > 0 {
-		item := selected[selectedIndex]
+	if len(selectedChoices) > 0 {
+		item := selectedChoices[selectedIndex]
 		if a.preview && item.CostTokens > 0 && !owned[item.Key] {
 			lines = append(lines, "  "+st.StyleGold.Render("PREVIEW · LOCKED"))
 		}
 		lines = append(lines, "  "+st.StyleGold.Render("◀  "+item.Name+"  ▶"),
-			"  "+st.StyleMuted.Render(fmt.Sprintf("%d / %d available", selectedIndex+1, len(selected))),
+			"  "+st.StyleMuted.Render(fmt.Sprintf("%d / %d available", selectedIndex+1, len(selectedChoices))),
 			"  "+st.StyleDim.Render(wordWrap(item.Description, maxIntVal(12, width-8))))
-		if len(selected) > 1 {
-			next := selected[(selectedIndex+1)%len(selected)]
+		if len(selectedChoices) > 1 {
+			next := selectedChoices[(selectedIndex+1)%len(selectedChoices)]
 			lines = append(lines, "  "+st.StyleDim.Render("Next: "+st.Truncate(next.Name, maxIntVal(10, width-12))))
 		}
 	} else {
@@ -499,11 +506,12 @@ func (a *App) renderStatEditor(width int) string {
 	lines = append(lines, "")
 	for i, attr := range attrs {
 		cur := "  "
-		if i == a.charAttrIdx {
+		selected := i == a.charAttrIdx
+		if selected {
 			cur = st.StyleGold.Render("▶ ")
 		}
-		lines = append(lines, fmt.Sprintf("%s%s %-12s — %s (%d sub-skills)",
-			cur, attr.Icon, attr.Code, attr.Name, len(attr.Skills)))
+		lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %-12s — %s (%d sub-skills)",
+			cur, attr.Icon, attr.Code, attr.Name, len(attr.Skills)), st.PanelContentWidth(width), selected))
 		if i == a.charAttrIdx {
 			for _, sk := range attr.Skills {
 				lines = append(lines, st.StyleDim.Render(fmt.Sprintf("      • [#%d %s] %s", sk.ID, sk.Code, sk.Name)))
@@ -535,15 +543,16 @@ func (a *App) renderProfileTemplates(width int) string {
 	lines = append(lines, "")
 	for i, p := range profs {
 		cur := "  "
-		if i == a.profileIdx {
+		selected := i == a.profileIdx
+		if selected {
 			cur = st.StyleGold.Render("▶ ")
 		}
 		act := ""
 		if p.IsActive {
 			act = " " + st.Pill("ACTIVE", st.ColSuccess, lipgloss.Color("#071a0e"))
 		}
-		lines = append(lines, fmt.Sprintf("%s%-24s (%.0fh/wk cap)%s", cur, st.StyleBold.Render(p.Name), p.WeeklyCapacityHours, act))
-		lines = append(lines, st.StyleDim.Render("    "+st.Truncate(p.Description, maxIntVal(20, width-10))))
+		lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s (%.0fh/wk cap)%s", cur, st.PadRight(st.StyleBold.Render(p.Name), 24), p.WeeklyCapacityHours, act), st.PanelContentWidth(width), selected))
+		lines = append(lines, st.SelectedRow(st.StyleDim.Render("    "+st.Truncate(p.Description, maxIntVal(20, width-10))), st.PanelContentWidth(width), selected))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -568,13 +577,13 @@ func (a *App) renderSanctuaryView(w, h int) string {
 		if i == a.sancSubTab {
 			subPills = append(subPills, st.Pill(nm, st.ColGold, lipgloss.Color("#120824")))
 		} else {
-			subPills = append(subPills, st.Pill(nm, st.ColCard, st.ColMuted))
+			subPills = append(subPills, st.Pill(nm, st.ColSurface, st.ColMuted))
 		}
 	}
 
-	rightW := maxIntVal(40, w-73)
+	rightW := maxIntVal(40, w-75)
 	if w < 116 {
-		rightW = maxIntVal(28, w)
+		rightW = maxIntVal(18, w-1)
 	}
 	owned := make(map[string]bool)
 	var trophies []*domain.RPGInventoryItem
@@ -602,12 +611,13 @@ func (a *App) renderSanctuaryView(w, h int) string {
 		if a.shopIdx >= len(cat) {
 			a.shopIdx = maxIntVal(0, len(cat)-1)
 		}
-		maxR := maxIntVal(7, h-11)
+		maxR := maxIntVal(4, h-11)
 		start := scrollWindowStart(a.shopIdx, len(cat), maxR)
 		for i := start; i < len(cat) && i < start+maxR; i++ {
 			it := cat[i]
 			cur := "  "
-			if i == a.shopIdx {
+			selected := i == a.shopIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			price := st.Pill(fmt.Sprintf("%4d◈", it.CostTokens), st.ColCard, st.ColGold)
@@ -616,8 +626,8 @@ func (a *App) renderSanctuaryView(w, h int) string {
 			} else if it.RelicOnly {
 				price = st.Pill("RELIC", lipgloss.Color("#7b3cc4"), lipgloss.Color("#fff1e8"))
 			}
-			panel = append(panel, fmt.Sprintf("%s%s [T%d·%-7s] %s",
-				cur, price, it.RequiredTier, st.Truncate(it.Category, 7), st.Truncate(it.Name, maxIntVal(14, rightW-28))))
+			panel = append(panel, st.SelectedRow(fmt.Sprintf("%s%s [T%d·%-7s] %s",
+				cur, price, it.RequiredTier, st.Truncate(it.Category, 7), st.Truncate(it.Name, maxIntVal(14, rightW-28))), st.PanelContentWidth(rightW), selected))
 		}
 		if len(cat) > 0 {
 			sel := cat[a.shopIdx]
@@ -639,14 +649,15 @@ func (a *App) renderSanctuaryView(w, h int) string {
 		}
 		for i, rw := range rewards {
 			cur := "  "
-			if i == a.rewardIdx {
+			selected := i == a.rewardIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
-			panel = append(panel, fmt.Sprintf("%s%s %-24s %s",
+			panel = append(panel, st.SelectedRow(fmt.Sprintf("%s%s %-24s %s",
 				cur, st.Pill(fmt.Sprintf("%4d◈", rw.CostTokens), st.ColCard, st.ColGold),
 				st.Truncate(rw.Title, 24),
 				st.StyleMuted.Render(fmt.Sprintf("(%dx)", rw.RedeemedCount)),
-			))
+			), st.PanelContentWidth(rightW), selected))
 		}
 
 	case 3:
@@ -656,7 +667,8 @@ func (a *App) renderSanctuaryView(w, h int) string {
 		}
 		for i, th := range themes {
 			cur := "  "
-			if i == a.themeIdx {
+			selected := i == a.themeIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			badge := st.Pill(fmt.Sprintf("%d◈", th.CostTokens), st.ColCard, st.ColGold)
@@ -665,14 +677,14 @@ func (a *App) renderSanctuaryView(w, h int) string {
 			} else if owned[th.Key] || th.CostTokens == 0 {
 				badge = st.Pill("READY", st.ColCard, st.ColAccent)
 			}
-			panel = append(panel, fmt.Sprintf("%s%s %s", cur, badge, st.StyleBold.Render(th.Name)))
+			panel = append(panel, st.SelectedRow(fmt.Sprintf("%s%s %s", cur, badge, st.StyleBold.Render(th.Name)), st.PanelContentWidth(rightW), selected))
 		}
 	}
 
 	rightPanel := st.TitledPanel("💎 SOVEREIGN QUARTERMASTER", fmt.Sprintf("◈ %d TOKENS", tokens), strings.Join(panel, "\n"), rightW, true, false)
 	keys := st.KeyBar("h/l", "Sub-Tab", "j/k", "Select", "b/Enter", "Buy / Equip / Redeem", "n", "Add Real-Life Reward")
 	if w >= 116 {
-		return lipgloss.JoinHorizontal(lipgloss.Top, citadelCard, " ", rightPanel) + "\n" + keys
+		return st.JoinPanels(citadelCard, rightPanel) + "\n" + keys
 	}
 	if a.sancShowShop {
 		return rightPanel + "\n" + st.KeyBar("v", "View Citadel", "h/l", "Section", "j/k", "Select", "Enter", "Buy / Equip")
@@ -695,13 +707,14 @@ func (a *App) shopItems(themesOnly bool) []domain.CatalogItem {
 // ── TAB 8: CODEX (VAULT NOTES, RESOURCES, WORKSPACES, AUTOMATIONS, CUSTOM) ───
 
 func (a *App) renderCodexView(w, h int) string {
+	panelW := maxIntVal(18, w-1)
 	subTabs := []string{"Vault Notes", "Resources", "Workspaces", "Automations", "Custom Schemas"}
 	var bar []string
 	for i, nm := range subTabs {
 		if i == a.codexSubTab {
 			bar = append(bar, st.Pill(nm, st.ColGold, lipgloss.Color("#120824")))
 		} else {
-			bar = append(bar, st.Pill(nm, st.ColCard, st.ColMuted))
+			bar = append(bar, st.Pill(nm, st.ColSurface, st.ColMuted))
 		}
 	}
 
@@ -719,14 +732,15 @@ func (a *App) renderCodexView(w, h int) string {
 		}
 		for i, n := range notes {
 			cur := "  "
-			if i == a.codexIdx {
+			selected := i == a.codexIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			fp := ""
 			if n.FilePath != nil {
 				fp = *n.FilePath
 			}
-			lines = append(lines, fmt.Sprintf("%s#%-3d %-32s %s", cur, n.ID, st.StyleBold.Render(st.Truncate(n.Title, 32)), st.StyleDim.Render(st.Truncate(fp, 44))))
+			lines = append(lines, st.SelectedRow(fmt.Sprintf("%s#%-3d %s %s", cur, n.ID, st.PadRight(st.StyleBold.Render(st.Truncate(n.Title, 32)), 32), st.StyleDim.Render(st.Truncate(fp, 44))), st.PanelContentWidth(panelW), selected))
 		}
 		if len(notes) > 0 && a.vlt != nil {
 			sel := notes[a.codexIdx]
@@ -748,10 +762,11 @@ func (a *App) renderCodexView(w, h int) string {
 		}
 		for i, r := range resList {
 			cur := "  "
-			if i == a.codexIdx {
+			selected := i == a.codexIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
-			lines = append(lines, fmt.Sprintf("%s%s %-32s %s", cur, st.Pill(strings.ToUpper(r.ResourceType), st.ColCard, st.ColAccent), st.Truncate(r.Title, 32), st.StyleMuted.Render(r.URL)))
+			lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %-32s %s", cur, st.Pill(strings.ToUpper(r.ResourceType), st.ColCard, st.ColAccent), st.Truncate(r.Title, 32), st.StyleMuted.Render(r.URL)), st.PanelContentWidth(panelW), selected))
 		}
 
 	case 2:
@@ -760,24 +775,26 @@ func (a *App) renderCodexView(w, h int) string {
 			a.codexIdx = 0
 		}
 		allCur := "  "
-		if a.codexIdx == 0 {
+		selected := a.codexIdx == 0
+		if selected {
 			allCur = st.StyleGold.Render("▶ ")
 		}
 		allAct := ""
 		if a.activeWorkspaceID == nil {
 			allAct = " " + st.Pill("ACTIVE", st.ColSuccess, lipgloss.Color("#071a0e"))
 		}
-		lines = append(lines, fmt.Sprintf("%s🌐 All Workspaces (Global View)%s", allCur, allAct))
+		lines = append(lines, st.SelectedRow(fmt.Sprintf("%s🌐 All Workspaces (Global View)%s", allCur, allAct), st.PanelContentWidth(panelW), selected))
 		for idx, ws := range wsList {
 			cur := "  "
-			if idx+1 == a.codexIdx {
+			selected := idx+1 == a.codexIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			act := ""
 			if a.activeWorkspaceID != nil && *a.activeWorkspaceID == ws.ID {
 				act = " " + st.Pill("ACTIVE", st.ColSuccess, lipgloss.Color("#071a0e"))
 			}
-			lines = append(lines, fmt.Sprintf("%s%s %s%s", cur, ws.Icon, ws.Name, act))
+			lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %s%s", cur, ws.Icon, ws.Name, act), st.PanelContentWidth(panelW), selected))
 		}
 
 	case 3:
@@ -787,14 +804,15 @@ func (a *App) renderCodexView(w, h int) string {
 		}
 		for i, au := range autos {
 			cur := "  "
-			if i == a.codexIdx {
+			selected := i == a.codexIdx
+			if selected {
 				cur = st.StyleGold.Render("▶ ")
 			}
 			en := st.Pill("ON", st.ColSuccess, lipgloss.Color("#071a0e"))
 			if !au.Enabled {
 				en = st.Pill("OFF", st.ColCard, st.ColDim)
 			}
-			lines = append(lines, fmt.Sprintf("%s%s %-28s (%s: %s → %s)", cur, en, st.Truncate(au.Name, 28), au.EntityType, au.TriggerType, au.ActionType))
+			lines = append(lines, st.SelectedRow(fmt.Sprintf("%s%s %-28s (%s: %s → %s)", cur, en, st.Truncate(au.Name, 28), au.EntityType, au.TriggerType, au.ActionType), st.PanelContentWidth(panelW), selected))
 		}
 
 	case 4:
@@ -813,10 +831,11 @@ func (a *App) renderCodexView(w, h int) string {
 			}
 			for i, rc := range recs {
 				cur := "  "
-				if i == a.codexIdx {
+				selected := i == a.codexIdx
+				if selected {
 					cur = st.StyleGold.Render("▶ ")
 				}
-				lines = append(lines, fmt.Sprintf("%s#%-3d %s", cur, rc.ID, rc.Title))
+				lines = append(lines, st.SelectedRow(fmt.Sprintf("%s#%-3d %s", cur, rc.ID, rc.Title), st.PanelContentWidth(panelW), selected))
 			}
 		}
 	}

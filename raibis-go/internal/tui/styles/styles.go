@@ -9,72 +9,77 @@ import (
 
 // Theme defines a complete Lipgloss color palette unlockable in The Sanctuary.
 type Theme struct {
-	Key     string
-	Name    string
-	Bg      lipgloss.Color
-	Card    lipgloss.Color
-	Border  lipgloss.Color
-	Accent  lipgloss.Color
-	Gold    lipgloss.Color
-	Muted   lipgloss.Color
-	Dim     lipgloss.Color
-	Success lipgloss.Color
-	Warning lipgloss.Color
-	Danger  lipgloss.Color
-	Text    lipgloss.Color
+	Key           string
+	Name          string
+	Bg            lipgloss.Color
+	Card          lipgloss.Color
+	Surface       lipgloss.Color
+	SurfaceRaised lipgloss.Color
+	Border        lipgloss.Color
+	Accent        lipgloss.Color
+	Gold          lipgloss.Color
+	Muted         lipgloss.Color
+	Dim           lipgloss.Color
+	Success       lipgloss.Color
+	Warning       lipgloss.Color
+	Danger        lipgloss.Color
+	Text          lipgloss.Color
 }
 
 var Themes = map[string]Theme{
 	"pico8_rebel": {
 		Key: "pico8_rebel", Name: "Rebel Sky PICO-8",
-		Bg: "#090d1e", Card: "#151d38", Border: "#2c3e6b", Accent: "#29adff", Gold: "#ffec27",
+		Bg: "#090d1e", Card: "#151d38", Surface: "#10172d", SurfaceRaised: "#213052", Border: "#2c3e6b", Accent: "#29adff", Gold: "#ffec27",
 		Muted: "#83769c", Dim: "#3f5078", Success: "#00e436", Warning: "#ffa300", Danger: "#ff004d", Text: "#fff1e8",
 	},
 	"raibis_deep": {
 		Key: "raibis_deep", Name: "Raibis Deep",
-		Bg: "#0f1923", Card: "#162030", Border: "#1e3a5f", Accent: "#378ADD", Gold: "#f0c674",
+		Bg: "#0f1923", Card: "#162030", Surface: "#131d2b", SurfaceRaised: "#22354b", Border: "#1e3a5f", Accent: "#378ADD", Gold: "#f0c674",
 		Muted: "#5a8ab0", Dim: "#3a5a7a", Success: "#6dcc8a", Warning: "#d4a84b", Danger: "#e07070", Text: "#d8e8f5",
 	},
 	"tokyo_night": {
 		Key: "tokyo_night", Name: "Tokyo Night",
-		Bg: "#1a1b26", Card: "#24283b", Border: "#414868", Accent: "#7aa2f7", Gold: "#e0af68",
+		Bg: "#1a1b26", Card: "#24283b", Surface: "#202334", SurfaceRaised: "#303951", Border: "#414868", Accent: "#7aa2f7", Gold: "#e0af68",
 		Muted: "#7dcfff", Dim: "#565f89", Success: "#9ece6a", Warning: "#e0af68", Danger: "#f7768e", Text: "#c0caf5",
 	},
 	"catppuccin_mocha": {
 		Key: "catppuccin_mocha", Name: "Catppuccin Mocha",
-		Bg: "#1e1e2e", Card: "#313244", Border: "#45475a", Accent: "#cba6f7", Gold: "#f9e2af",
+		Bg: "#1e1e2e", Card: "#313244", Surface: "#282939", SurfaceRaised: "#3d4056", Border: "#45475a", Accent: "#cba6f7", Gold: "#f9e2af",
 		Muted: "#89b4fa", Dim: "#6c7086", Success: "#a6e3a1", Warning: "#fab387", Danger: "#f38ba8", Text: "#cdd6f4",
 	},
 	"phosphor_green": {
 		Key: "phosphor_green", Name: "Phosphor CRT Green",
-		Bg: "#050d07", Card: "#0b1c10", Border: "#1b5e20", Accent: "#33ff66", Gold: "#b2ff59",
+		Bg: "#050d07", Card: "#0b1c10", Surface: "#08170d", SurfaceRaised: "#153524", Border: "#1b5e20", Accent: "#33ff66", Gold: "#b2ff59",
 		Muted: "#29cc52", Dim: "#19662d", Success: "#69f0ae", Warning: "#eeff41", Danger: "#ff5252", Text: "#ccffda",
 	},
 	"cyberpunk_gold": {
 		Key: "cyberpunk_gold", Name: "Cyberpunk Gold",
-		Bg: "#0d0b14", Card: "#191326", Border: "#5c4300", Accent: "#ffd700", Gold: "#ffea00",
+		Bg: "#0d0b14", Card: "#191326", Surface: "#151021", SurfaceRaised: "#2c2140", Border: "#5c4300", Accent: "#ffd700", Gold: "#ffea00",
 		Muted: "#00e5ff", Dim: "#6e5c85", Success: "#00e676", Warning: "#ffab00", Danger: "#ff2a85", Text: "#fff8dc",
 	},
 	"monochrome_zen": {
 		Key: "monochrome_zen", Name: "Monochrome Zen",
-		Bg: "#141414", Card: "#222222", Border: "#444444", Accent: "#f0f0f0", Gold: "#d0d0d0",
+		Bg: "#141414", Card: "#222222", Surface: "#1c1c1c", SurfaceRaised: "#303030", Border: "#444444", Accent: "#f0f0f0", Gold: "#d0d0d0",
 		Muted: "#9e9e9e", Dim: "#616161", Success: "#cfcfcf", Warning: "#b0b0b0", Danger: "#888888", Text: "#ededed",
 	},
 }
 
 // Active palette variables (updated dynamically when ApplyTheme is called).
 var (
-	ColBg      = lipgloss.Color("#0f1923")
-	ColCard    = lipgloss.Color("#162030")
-	ColBorder  = lipgloss.Color("#1e3a5f")
-	ColAccent  = lipgloss.Color("#378ADD")
-	ColGold    = lipgloss.Color("#f0c674")
-	ColMuted   = lipgloss.Color("#5a8ab0")
-	ColDim     = lipgloss.Color("#3a5a7a")
-	ColSuccess = lipgloss.Color("#6dcc8a")
-	ColWarning = lipgloss.Color("#d4a84b")
-	ColDanger  = lipgloss.Color("#e07070")
-	ColText    = lipgloss.Color("#d8e8f5")
+	ColBg            = lipgloss.Color("#0f1923")
+	ColSurface       lipgloss.Color
+	ColSurfaceRaised lipgloss.Color
+	shadowColor      lipgloss.Color
+	ColCard          = lipgloss.Color("#162030")
+	ColBorder        = lipgloss.Color("#1e3a5f")
+	ColAccent        = lipgloss.Color("#378ADD")
+	ColGold          = lipgloss.Color("#f0c674")
+	ColMuted         = lipgloss.Color("#5a8ab0")
+	ColDim           = lipgloss.Color("#3a5a7a")
+	ColSuccess       = lipgloss.Color("#6dcc8a")
+	ColWarning       = lipgloss.Color("#d4a84b")
+	ColDanger        = lipgloss.Color("#e07070")
+	ColText          = lipgloss.Color("#d8e8f5")
 
 	StyleTitle        lipgloss.Style
 	StyleMuted        lipgloss.Style
@@ -103,6 +108,9 @@ func ApplyTheme(key string) {
 	}
 	ColBg = th.Bg
 	ColCard = th.Card
+	ColSurface = th.Surface
+	ColSurfaceRaised = th.SurfaceRaised
+	shadowColor = blendColor(th.Bg, "#000000", .65)
 	ColBorder = th.Border
 	ColAccent = th.Accent
 	ColGold = th.Gold
@@ -125,7 +133,7 @@ func ApplyTheme(key string) {
 	StyleBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ColBorder)
 	StyleActiveBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ColAccent)
 	StyleGoldBorder = lipgloss.NewStyle().Border(lipgloss.DoubleBorder()).BorderForeground(ColGold)
-	StyleHeader = lipgloss.NewStyle().Background(ColCard).Foreground(ColAccent).Bold(true).Padding(0, 1)
+	StyleHeader = lipgloss.NewStyle().Background(ColSurfaceRaised).Foreground(ColAccent).Bold(true).Padding(0, 1)
 }
 
 func PriorityStyle(p string) lipgloss.Style {

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/raibis/raibis-go/internal/domain"
 	"github.com/raibis/raibis-go/internal/harness"
 	"github.com/raibis/raibis-go/internal/service"
@@ -567,13 +568,13 @@ func (a *App) renderPersistentHUD() string {
 		st.Pill(fmt.Sprintf("%s %s%s", tier.BadgeSymbol, ch.CharacterName, stars), st.ColGold, lipgloss.Color("#120824")),
 		fmt.Sprintf("LV.%-2d %s %s", ch.Level, st.SmoothBar(xpPct, 9, st.ColAccent), st.StyleMuted.Render(fmt.Sprintf("%d/%d", ch.CurrentLevelXP, ch.NextLevelXP))),
 		fmt.Sprintf("HP %s %s", st.SmoothBar(hpPct, 7, hpCol), st.StyleBold.Render(fmt.Sprintf("%d", ch.HP))),
-		st.Pill(fmt.Sprintf("◈ %.1f/1825 MP", ch.MasteryPoints), st.ColCard, st.ColAccent),
-		st.Pill(fmt.Sprintf("◈ %d", ch.SovereignTokens), st.ColCard, st.ColGold),
+		st.Pill(fmt.Sprintf("◈ %.1f/1825 MP", ch.MasteryPoints), st.ColSurfaceRaised, st.ColAccent),
+		st.Pill(fmt.Sprintf("◈ %d", ch.SovereignTokens), st.ColSurfaceRaised, st.ColGold),
 	}
 	line1 := strings.Join(line1Parts, "  ")
 
 	// Line 2: Active Buff / Burnout | Daily MP Pacing | Weekly Goal Capacity | Live Pomodoro | Co-Pilot Harness
-	buffText := st.Pill(fmt.Sprintf("⚡ %.2fx XP", a.hud.EffectiveXPMult), st.ColCard, st.ColMuted)
+	buffText := st.Pill(fmt.Sprintf("⚡ %.2fx XP", a.hud.EffectiveXPMult), st.ColSurfaceRaised, st.ColMuted)
 	flowOverdrive := false
 	if ch.BurnoutActive || ch.HP <= 0 {
 		buffText = st.Pill("🔥 BURNOUT 0.85x", st.ColDanger, lipgloss.Color("#fff1e8"))
@@ -617,7 +618,7 @@ func (a *App) renderPersistentHUD() string {
 	if a.harness != nil {
 		harnessName = a.harness.DisplayName()
 	}
-	copilotBadge := st.Pill(fmt.Sprintf("🤖 %s ^H", harnessName), st.ColCard, st.ColAccent)
+	copilotBadge := st.Pill(fmt.Sprintf("🤖 %s ^H", harnessName), st.ColSurfaceRaised, st.ColAccent)
 
 	line2 := strings.Join([]string{buffText, dailyMP, capText, pomoText, copilotBadge}, "  ")
 
@@ -625,37 +626,58 @@ func (a *App) renderPersistentHUD() string {
 		fmt.Sprintf("🚀 RAIBIS LIFEGAME · TIER %s %s", tier.Roman, strings.ToUpper(tier.Title)),
 		fmt.Sprintf("SEASON %d", ch.Season),
 		line1+"\n"+line2,
-		maxIntVal(64, a.width-2),
+		maxIntVal(18, a.width-1),
 		true,
 		flowOverdrive,
 	)
 }
 
 func (a *App) renderTabBar() string {
-	var tabs []string
-	compact := a.width < 116
-	shortNames := [tabCount]string{"Deck", "Quests", "Sprints", "Bosses", "Rituals", "Character", "Citadel", "Codex"}
-	for i := 0; i < tabCount; i++ {
-		nm := tabNames[i]
-		if compact {
-			nm = shortNames[i]
+	shortNames := [tabCount]string{"Deck", "Quests", "Sprint", "Bosses", "Rituals", "Avatar", "Citadel", "Codex"}
+	var labels [tabCount]string
+	var trackWidth int
+	for _, names := range [][tabCount]string{tabNames, shortNames, {}} {
+		trackWidth = 0
+		for i, name := range names {
+			labels[i] = fmt.Sprintf("%d", i+1)
+			if name != "" {
+				labels[i] += " " + name
+			}
+			trackWidth += lipgloss.Width(labels[i]) + 2*st.CellInset
 		}
-		lbl := fmt.Sprintf("%d·%s", i+1, nm)
+		if trackWidth <= a.width {
+			break
+		}
+	}
+
+	rail := lipgloss.NewStyle().Foreground(st.ColBorder).Background(st.ColBg)
+	accent := rail.Foreground(st.ColAccent)
+	var nav, underline strings.Builder
+	for i, label := range labels {
+		style := lipgloss.NewStyle().Foreground(st.ColMuted).Background(st.ColSurface).Padding(0, st.CellInset)
+		rule := rail
+		glyph := "─"
 		if i == a.currentTab {
-			tabs = append(tabs, st.Pill("▶ "+lbl, st.ColAccent, lipgloss.Color("#071224")))
-		} else {
-			tabs = append(tabs, st.Pill(lbl, st.ColCard, st.ColMuted))
+			style = style.Foreground(st.ColText).Background(st.ColSurfaceRaised).Bold(true)
+			rule = accent.Background(st.ColSurfaceRaised)
+			glyph = "━"
 		}
-		if i < tabCount-1 {
-			tabs = append(tabs, " ")
-		}
+		cell := style.Render(label)
+		nav.WriteString(cell)
+		underline.WriteString(rule.Render(strings.Repeat(glyph, lipgloss.Width(cell))))
 	}
-	bar := lipgloss.JoinHorizontal(lipgloss.Top, tabs...)
+	remaining := maxIntVal(0, a.width-trackWidth)
+	toast := ""
 	if a.toastMsg != "" {
-		toast := "  " + st.Pill("★ "+a.toastMsg, st.ColGold, lipgloss.Color("#120824"))
-		return bar + toast
+		label := "★ " + a.toastMsg
+		if lipgloss.Width(label)+2*st.CellInset <= remaining {
+			nav.WriteString(st.Pill(label, st.ColSurfaceRaised, st.ColGold))
+		} else {
+			toast = "\n" + st.Pill(ansi.Truncate(label, maxIntVal(1, a.width-2*st.CellInset), "…"), st.ColSurfaceRaised, st.ColGold)
+		}
 	}
-	return bar
+	underline.WriteString(rail.Render(strings.Repeat("─", remaining)))
+	return st.SurfaceLine(nav.String(), maxIntVal(1, a.width), st.ColSurface) + "\n" + underline.String() + toast
 }
 
 func (a *App) View() string {
@@ -666,7 +688,7 @@ func (a *App) View() string {
 	hudView := a.renderPersistentHUD()
 	tabBar := a.renderTabBar()
 
-	bodyH := maxIntVal(14, a.height-9)
+	bodyH := maxIntVal(14, a.height-lipgloss.Height(hudView)-lipgloss.Height(tabBar)-2)
 	var content string
 	switch a.currentTab {
 	case tabDeck:
@@ -720,5 +742,14 @@ func (a *App) View() string {
 		sections = append(sections, a.copilot.View(a.harness, a.width))
 	}
 
-	return a.fitScreen(strings.Join(sections, "\n"))
+	screen := a.fitScreen(strings.Join(sections, "\n"))
+	lines := strings.Split(screen, "\n")
+	for i, line := range lines {
+		surface := st.ColBg
+		if i == len(lines)-1 {
+			surface = st.ColSurface
+		}
+		lines[i] = st.SurfaceLine(line, maxIntVal(1, a.width), surface)
+	}
+	return strings.Join(lines, "\n")
 }

@@ -81,7 +81,7 @@ func (k Kanban) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (k Kanban) View() string {
 	cols := k.tasksByCol()
-	colW := (k.width - 8) / 4
+	colW := (k.width - 11) / 4
 	if colW < 20 {
 		colW = 20
 	}
@@ -121,7 +121,7 @@ func (k Kanban) View() string {
 		rendered[i] = bStyle.Render(header + "\n" + strings.Join(cards, "\n"))
 	}
 
-	board := lipgloss.JoinHorizontal(lipgloss.Top, rendered[0], " ", rendered[1], " ", rendered[2], " ", rendered[3])
+	board := st.JoinPanels(rendered[:]...)
 	return st.StyleTitle.Render("▦ Kanban") + "\n\n" + board +
 		"\n\n" + st.StyleDim.Render("h/l: switch col  j/k: move  space: new task")
 }
@@ -185,5 +185,5 @@ func renderCard(t *domain.Task, projects []*domain.Project, width int, selected 
 	if selected {
 		style = style.BorderForeground(st.ColAccent)
 	}
-	return style.Render(card)
+	return style.Render(st.SelectedRow(card, width-4, selected))
 }

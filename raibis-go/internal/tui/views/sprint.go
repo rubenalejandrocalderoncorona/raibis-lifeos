@@ -65,7 +65,7 @@ func (s SprintView) View() string {
 
 	colW := []int{36, 14, 10, 16}
 	header := st.StyleHeader.Render(
-		fmt.Sprintf("%-*s  %-*s  %-*s  %-*s",
+		" " + fmt.Sprintf("%-*s  %-*s  %-*s  %-*s",
 			colW[0], "TITLE",
 			colW[1], "STATUS",
 			colW[2], "PRIORITY",
@@ -93,12 +93,11 @@ func (s SprintView) View() string {
 			prefix = st.StyleAccent.Render("> ")
 			title2 = st.StyleBold.Render(title2)
 		}
-		rows = append(rows, prefix+fmt.Sprintf("%-*s  %-*s  %-*s  %-*s",
-			colW[0], title2,
-			colW[1], st.StatusStyle(string(t.Status)).Render(string(t.Status)),
-			colW[2], st.PriorityStyle(string(t.Priority)).Render(string(t.Priority)),
-			colW[3], st.StyleMuted.Render(projName),
-		))
+		row := prefix + st.PadRight(title2, colW[0]) + "  " +
+			st.PadRight(st.StatusStyle(string(t.Status)).Render(string(t.Status)), colW[1]) + "  " +
+			st.PadRight(st.PriorityStyle(string(t.Priority)).Render(string(t.Priority)), colW[2]) + "  " +
+			st.PadRight(st.StyleMuted.Render(projName), colW[3])
+		rows = append(rows, st.SelectedRow(row, 8+colW[0]+colW[1]+colW[2]+colW[3], i == s.cursor))
 	}
 
 	return title + "\n\n" + st.StyleBorder.Render(header+"\n"+joinLines(rows))

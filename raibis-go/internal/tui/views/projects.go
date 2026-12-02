@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/raibis/raibis-go/internal/domain"
 	st "github.com/raibis/raibis-go/internal/tui/styles"
 )
@@ -103,6 +104,7 @@ func (p Projects) View() string {
 			}
 			card += "\n    " + st.StyleDim.Render("In progress: "+active)
 		}
+		card = st.SelectedRow(card, lipgloss.Width(card), selected)
 		lines = append(lines, st.StyleBorder.Render(card))
 	}
 
